@@ -356,7 +356,10 @@ class LandslidePipeline(GCOVStages):
             st["signal_ratio"] = share / fa if fa > 0 else (math.inf if share > 0 else None)
         notes = [Note("detect", INFO, f"Checked {elig * ha / 100:,.1f} km² of vegetated slopes steeper than "
                                       f"{cfg.min_slope_deg:g}° seen before and after {cfg.event_date}.")]
-        if fa is not None:
+        if fa is not None and fa == 0 and share == 0:
+            notes.append(Note("detect", GOOD, "No scars across the event, and none in the no-event check (images on "
+                                              "the same side of the event): the slopes look unchanged."))
+        elif fa is not None:
             exp = fa * elig * ha
             ratio = st.get("signal_ratio")
             lvl = GOOD if (ratio is not None and ratio >= 3) else (INFO if ratio is not None and ratio >= 1.5 else WARN)
