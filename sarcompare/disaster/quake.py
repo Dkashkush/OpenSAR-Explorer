@@ -259,7 +259,10 @@ class QuakePipeline:
         self.emit("event", f"{ev.label()}", [Note("event", INFO,
               f"M{ev.magnitude:.1f} earthquake at {ev.time:%H:%M} UTC on {ev.time:%d %B %Y}, {ev.depth_km:.0f} km deep, "
               f"{ev.lat:.3f} N, {ev.lon:.3f} E{f' ({ev.place})' if ev.place else ''}. Typical rupture length for this "
-              f"size: about {rupture_km(ev.magnitude):.0f} km.")])
+              f"size: about {rupture_km(ev.magnitude):.0f} km.")]
+                  + ([Note("event", INFO, f"At {ev.depth_km:.0f} km this is a deep earthquake: the ground surface usually "
+                                          "moves too little to measure, and damage is spread thinly over a wide area.")]
+                     if ev.depth_km > 70 else []))
         ls = self.ls
         try:
             ls.search()
