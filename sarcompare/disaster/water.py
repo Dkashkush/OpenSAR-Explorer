@@ -5,13 +5,17 @@ Open water. Calm water reflects the radar wave away like a mirror, so it is the 
 (HH) image, typically 8-15 dB darker than land. The HH level separating water from land is learned for each image
 over the area itself: water = cells the JRC Global Surface Water record shows as (nearly) always water, land =
 cells it never saw wet. The level is chosen on 70 % of the area (2 km blocks) and checked on the other 30 %, so
-every run reports how well it finds known water and how often it calls dry land wet. Wind and rain roughen water
-and brighten it; per-image levels follow that, within limits.
+every run reports how well it finds known water and how often it calls dry land wet. The level is also kept low
+enough that at most 3 % of never-wet land falls under it (smooth bare fields and wet soil can be nearly as dark as
+water; when crops make the rest of the land bright, the best-separating level drifts up into them). Wind and rain
+roughen water and brighten it; per-image levels follow that, within limits.
 
 Flooded vegetation. Under trees or tall crops standing in water, the L-band wave bounces off the water and then
 the stems back to the satellite ("double bounce"), so HH gets brighter, not darker. NISAR can see this; C-band
-Sentinel-1 mostly cannot. Cells whose HH rises by at least ``rise_db`` above their dry level, on vegetated land,
-are reported as possible flooded vegetation (a weaker signal than open water, labelled as such).
+Sentinel-1 mostly cannot. Growing crops also brighten HH, but they brighten HV (volume scattering from leaves) as
+much or more, while double bounce raises HH far more than HV. So a cell is reported as possible flooded vegetation
+only when, on vegetated land near open water that day, HH rises by at least ``rise_db`` above its dry level AND
+HH rises at least ``ratio_rise_db`` more than HV does (a weaker signal than open water, labelled as such).
 
 Floods. Water that is not normally there: not water on the driest image of the period (the reference), and not
 permanent water in the JRC record. On a floodplain this includes the seasonal spreading of the river, which is
@@ -67,12 +71,24 @@ def reference_classes(occ: np.ndarray, wc: dict | None, min_cells: int = 100) ->
     return water, land, level
 
 
-def check_image(hh_db: np.ndarray, water: np.ndarray, land: np.ndarray, test: np.ndarray) -> WaterCheck | None:
+def check_image(hh_db: np.ndarray, water: np.ndarray, land: np.ndarray, test: np.ndarray,
+                max_false_alarm: float = 0.03) -> WaterCheck | None:
+    """Learn the water level on the training blocks and score it on the held-out ones. The best-separating level is
+    lowered, when needed, until at most ``max_false_alarm`` of the training dry land is under it (never below the
+    median of known water, so at least about half of it is still found)."""
     sep = separate(hh_db, land, water, test, "JRC")  # 'forest' = the bright class (land), 'cleared' = water
     if sep is None:
         return None
-    return WaterCheck(sep.threshold_db, sep.cleared_db, sep.forest_db, sep.detection, sep.false_alarm,
-                      sep.balanced_accuracy, sep.n_cleared, sep.n_forest)
+    ok_l, ok_w = land & np.isfinite(hh_db), water & np.isfinite(hh_db)
+    train_l = hh_db[ok_l & ~test]
+    if train_l.size < 10:
+        train_l = hh_db[ok_l]
+    thr = min(sep.threshold_db, max(float(np.percentile(train_l, 100 * max_false_alarm)), sep.cleared_db))
+    te_l, te_w = hh_db[ok_l & test], hh_db[ok_w & test]
+    if te_l.size < 10 or te_w.size < 10:
+        te_l, te_w = hh_db[ok_l], hh_db[ok_w]
+    det, fa = float(np.mean(te_w < thr)), float(np.mean(te_l < thr))
+    return WaterCheck(thr, sep.cleared_db, sep.forest_db, det, fa, (det + 1 - fa) / 2, sep.n_cleared, sep.n_forest)
 
 
 def stable_thresholds(checks: list[WaterCheck | None], max_shift_db: float = 2.0) -> tuple[np.ndarray, float]:
@@ -102,13 +118,25 @@ def reference_index(water: np.ndarray, valid: np.ndarray) -> int:
 
 
 def flooded_vegetation(cube_hh_db: np.ndarray, dry: np.ndarray, vegetated: np.ndarray, open_water: np.ndarray,
-                       rise_db: float = 3.0) -> np.ndarray:
-    """Possible flooded vegetation per image: vegetated cells whose HH is at least ``rise_db`` above their dry level
-    (the median of the drier images ``dry``, which keeps radar speckle from one image out of the baseline), and not
-    open water."""
-    baseline = median_db(cube_hh_db[dry])
-    rise = cube_hh_db - baseline[None]
-    return clean(vegetated[None] & np.isfinite(rise) & (rise >= rise_db) & ~open_water)
+                       rise_db: float = 3.0, cube_hv_db: np.ndarray | None = None, ratio_rise_db: float = 2.0,
+                       near_water: np.ndarray | None = None, near_cells: int = 25) -> np.ndarray:
+    """Possible flooded vegetation per image: vegetated cells, not open water, whose HH is at least ``rise_db`` above
+    their dry level (the median of the drier images ``dry``, which keeps radar speckle from one image out of the
+    baseline). With HV (``cube_hv_db``), HH must also rise at least ``ratio_rise_db`` more than HV (double bounce,
+    not crop growth). With ``near_water`` (per image, e.g. open water plus permanent water), the cell must be within
+    ``near_cells`` cells of it."""
+    from scipy import ndimage
+
+    rise = cube_hh_db - median_db(cube_hh_db[dry])[None]
+    flag = vegetated[None] & np.isfinite(rise) & (rise >= rise_db) & ~open_water
+    if cube_hv_db is not None and np.isfinite(cube_hv_db).any():
+        rise_hv = cube_hv_db - median_db(cube_hv_db[dry])[None]
+        flag &= np.isfinite(rise_hv) & (rise - rise_hv >= ratio_rise_db)
+    if near_water is not None:
+        st = np.ones((3, 3), bool)
+        flag &= np.stack([ndimage.binary_dilation(w, structure=st, iterations=near_cells) if w.any()
+                          else np.zeros_like(w) for w in near_water])
+    return clean(flag)
 
 
 def clean(maps: np.ndarray, size: int = 3) -> np.ndarray:

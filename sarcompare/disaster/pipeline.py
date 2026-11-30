@@ -232,13 +232,19 @@ class FloodPipeline(GCOVStages):
             share = float(r.water[r.ref_index][valid.all(axis=0)].mean()) if valid.all(axis=0).any() else math.nan
             notes.append(Note("water", INFO, f"Driest image: {ref_date} ({share:.0%} of the area under water); floods are "
                                              "water that is not there on that image and is not permanent water."))
+            if 6 <= ref_date.month <= 9 and self.aoi.bounds[1] > 5:
+                notes.append(Note("water", WARN, f"The driest image ({ref_date:%d %b}) is itself in the monsoon, so water "
+                                                 "already there that day is treated as normal and not counted as flood. "
+                                                 "Start the period in April or May to compare with the dry season."))
         vegetated = None
         if wc is not None:
             vegetated = (np.nan_to_num(wc["tree"]) + np.nan_to_num(wc["crop"]) + np.nan_to_num(wc["mangrove"])
                          + np.nan_to_num(wc.get("wetland", 0))) >= 0.5
         if vegetated is not None and r.hh_db is not None and np.isfinite(r.hh_db).any() and len(r.scenes) > 1:
             r.flooded_veg = W.flooded_vegetation(r.hh_db, W.drier_images(r.water, valid), vegetated & ~r.permanent,
-                                                 r.water, cfg.rise_db)
+                                                 r.water, cfg.rise_db, cube_hv_db=r.hv_db,
+                                                 near_water=r.water | r.permanent[None],
+                                                 near_cells=max(1, round(1000 / cfg.resolution_m)))
         self.emit("water", "Mapped water on every image", notes)
 
     def impacts(self) -> None:

@@ -19,7 +19,7 @@ on:
         default: "92.10 26.10 92.50 26.40"
       start:
         description: "First date (YYYY-MM-DD)"
-        default: "2026-06-01"
+        default: "2026-04-01"
       end:
         description: "Last date (YYYY-MM-DD, blank = today)"
         default: ""
