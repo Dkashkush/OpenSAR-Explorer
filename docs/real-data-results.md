@@ -2,7 +2,8 @@
 
 These are the results of running OpenSAR Explorer on real NISAR and Sentinel-1 products with the
 **Real-data test** workflow (`.github/workflows/real-data-test.yml`), in October 2026, and (Forests & Biomass, at
-below) on NISAR GCOV over four Indian forests in November 2026. Each run searches ASF,
+below) on NISAR GCOV over four Indian forests and (Disasters) over two floodplains, two hill areas and one
+earthquake in November 2026. Each run searches ASF,
 reads only the part of each file that covers the area (about 20 GB of products per run is never
 downloaded), compares the two satellites, and checks both against GNSS stations from the Nevada Geodetic
 Laboratory. GNSS rates are measured over each satellite's own dates.
@@ -216,6 +217,66 @@ problems, both fixed and covered by tests:
 ESA CCI Biomass is itself partly made from L-band radar, so the biomass checks are consistency checks, not fully
 independent validation; field plots (for example the Forest Survey of India inventory) are the real test.
 
+## Disasters: floods, landslides and an earthquake (November 2026)
+
+Run with the **Flood test**, **Landslide test** and **Earthquake test** workflows on NISAR L2 GCOV (and GUNW for
+the earthquake), read remotely over each area only. NISAR images over India start in June 2026, so each run
+covers the 2026 monsoon and the weeks after it.
+
+### Floods: Morigaon (Assam) and the Kosi (Bihar)
+
+40 m cells; water level learned from the JRC Global Surface Water record on 70 % of the area and checked on the
+other 30 % (2 km blocks), on the drier images where never-wet land should really be dry.
+
+| | Morigaon (Brahmaputra floodplain) | Kosi (Saharsa–Supaul) |
+|---|---|---|
+| NISAR images | 13, track 91 D, Jun 20 – Nov 23 | 13, track 98 A (frames 14 + 15 joined), Jun 20 – Nov 23 |
+| Driest image (reference) | Nov 23 | Oct 30 |
+| Largest flood | **Jul 26: 242.8 km²** | **Jul 26: 217.9 km²** (175.2 km² on Jul 14) |
+| Flooded at least once | 330.8 km² in 758 zones of 5 ha or more | 294.7 km² in 1,068 zones |
+| People living in land flooded at least once (HRSL) | 12,040 (9,026 at the peak; 935,916 in the area) | 13,612 (7,807 at the peak; 2.45 million in the area) |
+| Cropland flooded (ESA WorldCover) | 32,350 ha | 28,998 ha |
+| Known water found / dry land called water (held out) | 96 % / 1.9 % | 58 % / 3.1 % |
+| Water vs land contrast (HH) | 11.2 dB | 10.5 dB |
+
+Morigaon's flood builds from 25 km² on 20 June through 102 km² (14 July) to the peak on 26 July, stays above
+180 km² on 19 August, and recedes to almost nothing by mid-October. The Kosi floods sharply in mid-to-late July
+and is back in its channels by 19 August. The Kosi's lower "known water found" is a property of the reference,
+not a miss: the braided river's channels move, so in the dry season much of what the JRC record calls water
+(occurrence ≥ 60 %) is sand bar. In both areas most flooded land "floods rarely" in the JRC record; that record is
+built from Landsat, which seldom sees through monsoon cloud, so it undercounts monsoon floods (the app now says so).
+
+### Landslides: Kullu (Himachal Pradesh) and Wayanad (Kerala), whole monsoon
+
+The first images of June against the last of the period (mid-October to late November): all of the 2026 monsoon's
+slides. 40 m cells, vegetated slopes steeper than 15° (Copernicus DEM), HV drop of at least 3 dB measured against
+the typical change within about 1.5 km, patches of at least 1 ha.
+
+| | Kullu (Beas valley) | Wayanad (Mundakkai–Chooralmala hills) |
+|---|---|---|
+| NISAR images | track 55 A: 2 before (Jun 18, 30), 4 after (Oct 16 – Nov 21) | track 12 A (frames 7 + 8): 1 before (Jun 27), 4 after (Oct 13 – Nov 18) |
+| Vegetated steep slopes checked | 600.5 km² | 99.5 km² |
+| Possible scars | **17, 39.5 ha** (1 clear) | none |
+| No-event check (false alarms to expect) | 0.02 % of slopes, about 9.8 ha | 0 % |
+| Signal vs noise | **4.0×** | (nothing found, nothing expected) |
+
+The clearest Kullu scar, **12 ha on a 40° slope at 2,494 m (31.780 N, 77.238 E)**, with a 5.3 dB drop, appeared in
+every version of the run. A cluster of small scars on 40-46° slopes at 1,900-2,500 m lies around 31.72-31.75 N,
+77.10-77.12 E. Four scars above 3,000 m are labelled "possible (snow?)": the "after" images are from late autumn,
+and fresh snow can lower the signal like a scar. A descending pass over Wayanad (track 77) covered only about 17 %
+of the area with valid data, so the ascending run is the one reported.
+
+### Earthquake: M7.0, eastern Tibet, 22 October 2026
+
+The largest earthquake in and around India in the USGS catalogue since mid-June 2026 (us6000u43g, 192 km ENE of
+Nagqu, 18 km deep), at 4,100-5,757 m.
+
+First runs (being repeated with the coverage fix): the interferogram the app picked (track 40 A, Oct 14 → 26,
+the shortest pair across the event) covered only 1 % of the area, so the ground shift it showed (±4-5 cm) misses
+the fault. The backscatter damage check found 1.4 % of built-up land changed, no more than the 1.5 % that changes
+between images with no event in between, so no damage was reported. After the landslide fix, 563 small possible
+scars (1,503 ha, 2.3× the no-event rate) remain, all above 3,000 m in late autumn and labelled "possible (snow?)".
+
 ## What changed in the app because of these tests
 
 | Found in a real run | Fix |
@@ -234,6 +295,14 @@ independent validation; field plots (for example the Forest Survey of India inve
 | Sentinel-1A handed its tracks to Sentinel-1D in mid-2026 | HyP3 plan chooses the satellite whose images match the NISAR dates |
 | An unconfirmed NISAR-only spot led the summary (Tehran) | Areas confirmed by both satellites lead the summary |
 | No ready-made Sentinel-1 outside ARIA/OPERA regions | LiCSAR (COMET) added as a free, ready-made source; HyP3 ordering as the fallback |
+| HRSL population was blank on every flood run (GDAL told to open .tif only, so the global .vrt failed) | The HRSL tile index is read by the app and only the tiles under the area are opened |
+| Growing crops pushed the water level into dark fields (6 % of dry land called water) | Level kept so at most 3 % of never-wet land falls under it |
+| That 3 % cap, learned on a flood day, hid the flood (Kosi: 23 km² instead of ~218 km²) | One level learned from the drier half of the images; each image moves it by at most 1 dB |
+| Crop growth reported as 600 km² of "flooded vegetation" (Kosi, Sep–Oct) | HH must rise 2 dB more than HV, near open water; cropland left out (paddies are flooded on purpose) |
+| Frozen ground and snow made 3,216 false landslide scars (Tibet) | Each slope's drop is measured against the change around it; uncertain runs are flagged |
+| Interferogram pieces lined up within half a cycle folded an M7.0 into ±5 cm | Pieces kept as unwrapped for earthquakes |
+| The shortest interferogram across the earthquake covered 1 % of the area | Pairs ranked by coverage; frames of a pass joined |
+| Joined frames each warned "only 2 % valid" | Coverage judged on the joined image |
 
 ## Still to do
 
