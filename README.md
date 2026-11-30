@@ -5,7 +5,7 @@
 **A platform for exploring the Earth with satellite radar (SAR), explained in plain language.**
 Copyright © 2026 Deepa Kumari. All rights reserved (see [Copyright and licence](#copyright-and-licence)).
 
-OpenSAR Explorer is built as a set of modules. Two are available now:
+OpenSAR Explorer is built as a set of modules. Three are available now:
 
 > **Ground Motion module.** Downloads NISAR (L-band) and Sentinel-1 (C-band) interferometric products over
 > the same area, puts them on one grid, and compares them side by side. It checks them against GNSS and
@@ -18,6 +18,12 @@ OpenSAR Explorer is built as a set of modules. Two are available now:
 > images, forest lost since 2021 that the global maps do not show yet, and the current state of loss mapped by
 > Hansen et al. Built with Indian forests in mind (examples: Hasdeo Arand, Mizoram, Western Ghats, Assam,
 > Great Nicobar, Sundarbans). See [Forests & Biomass](#forests--biomass-module).
+
+> **Disasters module (floods first).** Maps flooded land on every NISAR image (radar sees through monsoon
+> clouds and at night), how long it stayed under water, possible water under trees and tall crops (which only
+> L-band radar sees), and the people, cropland and built-up land affected, checked against the 40-year JRC Global
+> Surface Water record. Examples: Morigaon and Majuli (Assam), the Kosi and Darbhanga (Bihar), Kuttanad (Kerala).
+> See [Disasters](#disasters-module-floods). Landslides and earthquake damage are next.
 
 More modules can be added on the same foundation (see the [Roadmap](#roadmap)).
 
@@ -373,6 +379,31 @@ On GitHub: Actions → **Forest test** runs it on real data for six Indian fores
 secret). Biomass estimates are research estimates (typically 20-50 % error per hectare, larger near saturation);
 confirm a new clearing on optical images or in the field before acting on it.
 
+## Disasters module (floods)
+
+1. **Search** ASF for NISAR L2 GCOV images on one track, joining consecutive frames of a pass when the area
+   crosses a frame boundary, and keep up to 14 dates spread over the period.
+2. **Read** HH (and HV) over the area only and average to 40 m cells (radar speckle about 0.5 dB).
+3. **Learn the water level for each image**: calm water is the darkest surface in HH. Known water = places the
+   JRC Global Surface Water record (1984-2021) shows as almost always wet (the level is lowered for braided rivers
+   whose channels move); dry land = places it never saw wet. The level is chosen on 70 % of the area (2 km blocks)
+   and checked on the other 30 %; wind-roughened water is handled per image, within limits.
+4. **Floods** = water not there on the driest image of the period and not permanent water. Isolated cells and
+   one-cell slivers at water edges (speckle) are removed. **Flooded vegetation** = HH at least 3 dB brighter than its
+   dry level on trees, crops or wetland (L-band double bounce), reported as possible.
+5. **Impacts**: flooded area per image, how long each place stayed under water, people (HRSL), cropland and built-up
+   land (ESA WorldCover); flood zones with dates, days, people and whether the place usually floods.
+6. **Outputs**: HTML report, GeoTIFFs (flood extent, days flooded, water on the worst day), CSV per image and per
+   zone, GeoJSON zones.
+
+```bash
+sarcompare flood --demo
+sarcompare flood --bbox 92.10 26.10 92.50 26.40 --name morigaon --start 2026-06-01
+```
+
+On GitHub: Actions → **Flood test**. Each image is a snapshot when NISAR passed, not a warning system: follow IMD,
+CWC and your state disaster management authority.
+
 ## Project layout
 
 ```
@@ -396,6 +427,10 @@ sarcompare/
   biomass/        Forests & Biomass module: GCOV reader, forest reference data, biomass model, forest loss,
                   figures, report, web map, synthetic forest demo
   gui_forest.py   the app's Forests & Biomass page
+  disaster/       Disasters module (floods): JRC water record and HRSL population readers, water and flood detection,
+                  impacts, figures, report, web map, synthetic floodplain demo
+  gui_disaster.py the app's Disasters page
+  gui_home.py, ui_style.py   Home page and the app's look
 app.py            alternative GUI entry point (streamlit run app.py)
 Start-GUI.bat, start-gui.command, start-gui.sh   double-click launchers
 Dockerfile, requirements.txt, packages.txt, .streamlit/   online hosting
@@ -410,7 +445,7 @@ built**:
 
 | Possible module | What it would show | Data |
 |---|---|---|
-| Floods & surface water | Where land is newly flooded or dried out | NISAR GCOV, Sentinel-1 RTC backscatter |
+| Landslides & earthquake damage (Disasters, next) | Slopes that failed, ground shifted, damaged buildings | NISAR GCOV and GUNW coherence |
 | Soil moisture | Wet and dry ground over seasons | NISAR soil-moisture products |
 | Glaciers & fast landslides | Movement too fast for interferometry | NISAR pixel offsets (GOFF) |
 | More satellites | The same comparisons with other radars | e.g. ALOS-4, Sentinel-1C/D |

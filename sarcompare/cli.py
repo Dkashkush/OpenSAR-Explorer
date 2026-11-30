@@ -133,6 +133,43 @@ def cmd_forest(args) -> int:
     return 0
 
 
+def cmd_flood(args) -> int:
+    """Disasters module, floods: water and floods from NISAR GCOV for one area (or the synthetic demo)."""
+    from .disaster.demo import flood_demo_config
+    from .disaster.pipeline import FloodConfig, FloodPipeline
+    from .disaster.report import plain_summary
+
+    if args.demo:
+        cfg = flood_demo_config(args.data_dir or "data/demo_flood", args.output_dir or "outputs")
+    else:
+        if not args.bbox:
+            print("error: give --bbox WEST SOUTH EAST NORTH (or --demo)", file=sys.stderr)
+            return 2
+        cfg = FloodConfig(aoi=list(args.bbox), name=args.name, start=args.start, end=args.end,
+                          gcov_source="LOCAL" if args.gcov_dir else "ASF", gcov_dir=args.gcov_dir,
+                          flight_direction=args.direction, output_dir=args.output_dir or "outputs")
+    for key in ("max_dates", "resolution_m", "min_zone_ha"):
+        if getattr(args, key) is not None:
+            setattr(cfg, key, getattr(args, key))
+
+    def show(ev):
+        print(f"[{ev.stage}] {ev.message}")
+        for n in ev.notes:
+            print(f"    {n}")
+
+    r = FloodPipeline(cfg, on_event=show).run()
+    print("\nIn short:")
+    for _, text in plain_summary(r):
+        print("  - " + text.replace("**", ""))
+    print("\nImage by image:")
+    for i, d in enumerate(r.by_date):
+        people = "" if d["people"] is None else f", {d['people']:,.0f} people"
+        print(f"  {d['date']}{' (driest)' if i == r.ref_index else ''}: water {d['water_km2']:,.1f} km², "
+              f"flood {d['flood_km2']:,.1f} km²{people}")
+    print(f"\nReport: {r.outputs.get('report')}")
+    return 0
+
+
 def cmd_gui(args) -> int:
     """Open the graphical interface in the web browser (it runs locally; nothing is uploaded)."""
     from pathlib import Path
@@ -149,8 +186,8 @@ def cmd_gui(args) -> int:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="sarcompare", description="OpenSAR Explorer: NISAR and Sentinel-1 ground motion, and NISAR forest biomass and "
-                                 "forest loss, over one area.")
+    ap = argparse.ArgumentParser(prog="sarcompare", description="OpenSAR Explorer: NISAR and Sentinel-1 ground motion, NISAR forest biomass and "
+                                 "forest loss, and floods, over one area.")
     ap.add_argument("--debug", action="store_true", help="show full tracebacks")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("search", help="search ASF and show the pairs that would be used")
@@ -194,6 +231,20 @@ def main(argv=None) -> int:
     f.add_argument("--data-dir", help="demo only: where to write the synthetic files")
     f.add_argument("--demo", action="store_true", help="run on the synthetic forest (no account needed)")
     f.set_defaults(func=cmd_forest)
+    fl = sub.add_parser("flood", help="floods from NISAR GCOV (Disasters module)")
+    fl.add_argument("--bbox", nargs=4, type=float, metavar=("WEST", "SOUTH", "EAST", "NORTH"))
+    fl.add_argument("--name", default="flood_area")
+    fl.add_argument("--start", help="first date, YYYY-MM-DD")
+    fl.add_argument("--end", help="last date, YYYY-MM-DD")
+    fl.add_argument("--direction", choices=["ASCENDING", "DESCENDING"])
+    fl.add_argument("--max-dates", type=int, help="acquisition dates to use, spread over the period (default 12)")
+    fl.add_argument("--resolution-m", type=float, help="map cell size in metres (default 40)")
+    fl.add_argument("--min-zone-ha", type=float, help="smallest flood zone (default 5 ha)")
+    fl.add_argument("--gcov-dir", help="use GCOV .h5 files from this folder instead of searching ASF")
+    fl.add_argument("--output-dir")
+    fl.add_argument("--data-dir", help="demo only: where to write the synthetic files")
+    fl.add_argument("--demo", action="store_true", help="run on the synthetic floodplain (no account needed)")
+    fl.set_defaults(func=cmd_flood)
     g = sub.add_parser("gui", help="open the graphical interface in your web browser")
     g.add_argument("--port", type=int, default=8501)
     g.add_argument("--no-browser", action="store_true", help="do not open a browser window automatically")

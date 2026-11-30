@@ -11,6 +11,7 @@ import html
 ACCENTS = {
     "motion": {"accent": "#1f5f8b", "deep": "#0b2e4f", "soft": "#e8f1f8", "ink": "#123b5c"},
     "forest": {"accent": "#2a7a4f", "deep": "#0f3d28", "soft": "#e8f4ec", "ink": "#174a30"},
+    "disaster": {"accent": "#c2410c", "deep": "#7c2d12", "soft": "#fdf0e8", "ink": "#7c2d12"},
     "neutral": {"accent": "#1f5f8b", "deep": "#14324a", "soft": "#eef2f5", "ink": "#1f2933"},
 }
 
@@ -120,6 +121,8 @@ ul.ticks li:after{content:"";position:absolute;left:7px;top:12px;width:4px;heigh
   border-left:5px solid var(--accent)!important;border-radius:14px!important}
 .st-key-in_short h4{margin-top:0}
 
+.st-key-card_home_disaster [data-testid="stPageLink-NavLink"]{background:#c2410c}
+.st-key-card_home_disaster [data-testid="stPageLink-NavLink"]:hover{background:#7c2d12}
 .st-key-card_home_forest [data-testid="stPageLink-NavLink"]{background:#2a7a4f}
 .st-key-card_home_forest [data-testid="stPageLink-NavLink"]:hover{background:#0f3d28}
 [class*="st-key-card_home_"]{padding:6px 6px 10px}

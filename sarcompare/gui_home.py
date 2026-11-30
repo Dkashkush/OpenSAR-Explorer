@@ -24,13 +24,13 @@ def page_home():
 
     st.markdown(hero("OpenSAR Explorer",
                      "See the Earth through satellite radar: ground that sinks or rises, forests that grow or "
-                     "disappear. Pick a place, and the app reads NASA–ISRO's NISAR and ESA's Sentinel-1 for you, "
+                     "disappear, land under flood water. Pick a place, and the app reads NASA–ISRO's NISAR and ESA's Sentinel-1 for you, "
                      "checks them against independent data, and explains the result in plain language.",
                      __author__,
                      ["NISAR · Sentinel-1", "Free, open data", "Runs in your browser", "Plain-language results"]),
                 unsafe_allow_html=True)
 
-    c1, c2 = st.columns(2, gap="large")
+    c1, c2, c3 = st.columns(3, gap="medium")
     with c1, st.container(border=True, key="card_home_motion"):
         _image("demo_rate_maps.png")
         st.markdown(card_title("🛰️", "Ground Motion", "motion")
@@ -54,6 +54,18 @@ def page_home():
         if "Forests & Biomass" in PAGES:
             st.page_link(PAGES["Forests & Biomass"], label="Open Forests & Biomass", icon=":material/arrow_forward:")
 
+    with c3, st.container(border=True, key="card_home_disaster"):
+        _image("flood_demo_maps.png")
+        st.markdown(card_title("🌊", "Disasters", "disaster")
+                    + '<p class="card-text">Where is the land under water? Radar sees through monsoon clouds and at '
+                      "night.</p>"
+                    + ticks(["Flooded land image by image, and how long it stayed wet",
+                             "People, cropland and homes in the flooded area",
+                             "Checked against the 40-year JRC water record"], "disaster"),
+                    unsafe_allow_html=True)
+        if "Disasters" in PAGES:
+            st.page_link(PAGES["Disasters"], label="Open Disasters", icon=":material/arrow_forward:")
+
     st.markdown(section("How it works", "three steps, no installation")
                 + how([("Choose a place", "Pick an example, search a town, or draw a box on the map. Demos need no "
                                           "account at all."),
@@ -67,7 +79,8 @@ def page_home():
                 + chips([("NISAR", "NASA/ISRO, L-band"), ("Sentinel-1", "ESA Copernicus, C-band"),
                          ("ASF", "Alaska Satellite Facility"), ("GNSS", "Nevada Geodetic Laboratory"),
                          ("EGMS", "European Ground Motion Service"), ("WorldCover", "ESA, 2021"),
-                         ("Global Forest Change", "Hansen/UMD/Google/USGS/NASA"), ("CCI Biomass", "ESA")]),
+                         ("Global Forest Change", "Hansen/UMD/Google/USGS/NASA"), ("CCI Biomass", "ESA"),
+                         ("Surface Water", "JRC, Copernicus"), ("HRSL", "Meta and CIESIN, population")]),
                 unsafe_allow_html=True)
     st.caption("A research and learning tool: results are estimates to be checked by experts before any decision. "
                "Real data need a free NASA Earthdata account; the demos need nothing.")

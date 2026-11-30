@@ -205,7 +205,7 @@ def worldcover(grid: Grid, files=None) -> dict[str, np.ndarray]:
     """Fraction of each cell in tree cover, mangroves, cropland, built-up and water (ESA WorldCover 2021)."""
     sources = files or worldcover_urls(grid.lonlat_bounds(0.01))
     classes = {"tree": (TREE,), "mangrove": (MANGROVE,), "crop": (CROP,), "built": (BUILT,), "water": (WATER,),
-               "open": (SHRUB, GRASS, BARE)}
+               "open": (SHRUB, GRASS, BARE), "wetland": (WETLAND,)}
     out = {}
     for key, codes in classes.items():
         out[key] = to_grid(sources, grid, "average", transform=lambda a, c=codes: np.isin(a, c), nodata=0)

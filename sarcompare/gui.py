@@ -88,6 +88,9 @@ MODULES = {
     "Forests & Biomass": ("forest", "🌳", "Module 2 · Forests & Biomass", "How much wood, and where is it lost?",
                           "NISAR's L-band radar sees into the canopy: map forest biomass and find where forest is "
                           "being cleared, checked against ESA and Global Forest Change maps."),
+    "Disasters": ("disaster", "🌊", "Module 3 · Disasters", "Where is the land under water?",
+                  "Radar sees through monsoon clouds and at night: map floods image by image, how long the water "
+                  "stayed, and the people, fields and homes affected. Landslides and earthquakes are next."),
     "Learn": ("neutral", "📘", "Learn", "How satellite radar works",
               "InSAR, backscatter, biomass and how to read every map in this app, in a few minutes."),
     "Help & FAQ": ("neutral", "💬", "Help & FAQ", "Answers and first steps",
@@ -115,7 +118,8 @@ def footer():
         "<div><h5>Data</h5><p>NISAR (NASA/ISRO) and Copernicus Sentinel-1 (ESA) via the "
         '<a href="https://asf.alaska.edu" target="_blank">Alaska Satellite Facility</a>; GNSS from the '
         '<a href="https://geodesy.unr.edu" target="_blank">Nevada Geodetic Laboratory</a>; forest maps from ESA '
-        "WorldCover and ESA CCI Biomass, and Hansen/UMD/Google/USGS/NASA (CC BY 4.0); base maps © "
+        "WorldCover and ESA CCI Biomass, and Hansen/UMD/Google/USGS/NASA (CC BY 4.0); water history from JRC "
+        "Global Surface Water (Copernicus) and population from HRSL (Meta and CIESIN, CC BY 4.0); base maps © "
         "OpenStreetMap contributors and Esri.</p></div>"
         "<div><h5>About</h5><ul>"
         f'<li><a href="{REPO}/blob/HEAD/TERMS.md" target="_blank">Terms of use</a></li>'
@@ -747,7 +751,7 @@ def page_explore():
 
 
 def page_learn():
-    tabs = st.tabs(["📡 Radar basics", "🛰️ Ground motion", "🌳 Forests & biomass", "📖 Glossary"])
+    tabs = st.tabs(["📡 Radar basics", "🛰️ Ground motion", "🌳 Forests & biomass", "🌊 Floods", "📖 Glossary"])
     with tabs[0]:
         st.markdown(
             "**Radar satellites can measure ground motion of a few millimetres.** A radar satellite sends microwaves "
@@ -800,6 +804,21 @@ def page_learn():
             "global forest-loss maps (2001-2025).\n"
             "- **Carbon:** about 47 % of dry wood is carbon; each tonne of carbon is 3.67 tonnes of CO₂.")
     with tabs[3]:
+        st.markdown("### Floods (Disasters module)")
+        st.markdown(
+            "Calm water reflects the radar wave away like a mirror, so open water is the **darkest** thing in a radar "
+            "image, and radar sees through the monsoon clouds that hide floods from ordinary satellites. For every "
+            "image the app learns how dark water is in your area, from rivers and lakes that the 40-year JRC Global "
+            "Surface Water record shows as always wet, and checks itself on part of the area it did not learn from."
+            "\n\n- **Flood** = water that is not there on the driest image of the period and is not a permanent river "
+            "or lake. On a floodplain this includes the seasonal spreading of the river.\n"
+            "- **Under trees and tall crops** the L-band wave bounces off the water and the stems, so flooded "
+            "vegetation looks **brighter**; the app marks it as possible flooded vegetation.\n"
+            "- **People affected** come from a population map (where people live), so they are an estimate of "
+            "exposure, not a count of who was there.\n"
+            "- **Snapshots, not live**: each image is the moment NISAR passed. For warnings, follow IMD, CWC and "
+            "your state disaster management authority.")
+    with tabs[4]:
         st.markdown("### Glossary")
         terms = {
             "InSAR": "Comparing radar images taken at different times to measure ground motion.",
@@ -827,8 +846,8 @@ def page_help():
 
     st.markdown('<div class="eyebrow-dark">Getting started in 1 minute</div>', unsafe_allow_html=True)
     st.markdown(how([
-        ("Try a demo", "Open Ground Motion or Forests & Biomass, keep 'Try the demo' and press Run. No account "
-                       "needed."),
+        ("Try a demo", "Open any module (Ground Motion, Forests & Biomass, Disasters), keep 'Try the demo' and "
+                       "press Run. No account needed."),
         ("Pick a real place", "Choose 'Analyse a real place', pick an example or draw a box on the map, and paste "
                               "your free NASA Earthdata token."),
         ("Read the results", "Start with 'In short', then explore the map and the tabs; download the report to "
@@ -896,6 +915,16 @@ def page_help():
             "NISAR L2 GCOV backscatter (NASA/ISRO, via ASF), ESA WorldCover 2021 for where forest was, Hansen et "
             "al. Global Forest Change v1.13 for mapped loss 2001-2025 (Source: Hansen/UMD/Google/USGS/NASA), and "
             "ESA CCI Biomass v7.0 for calibration. All are free; only NISAR needs your Earthdata token."),
+        "How does the app find floods?": (
+            "Open water is the darkest surface in a radar image. On **Disasters**, the app learns how dark water is "
+            "in your area from rivers and lakes the 40-year JRC Global Surface Water record shows as always wet, "
+            "maps water on every NISAR image, and calls water a flood where it is not there on the driest image of "
+            "the period and is not a permanent river or lake. It checks itself on 30 % of the area it did not learn "
+            "from, and counts people (HRSL map), cropland and built-up land (ESA WorldCover) in the flooded area."),
+        "Can it warn me about a flood?": (
+            "No. Satellites pass every few days, so the maps show where water was at each pass, after the fact. Flood "
+            "warnings come from the India Meteorological Department (IMD), the Central Water Commission (CWC) and "
+            "your state disaster management authority."),
         "Can I use this for decisions about safety?": (
             "No. This is a research and learning tool. Results should be verified by qualified experts using field "
             "observations before any decision."),
@@ -910,6 +939,7 @@ def page_help():
                                 "Why does the biomass map say 'at least' in dense forest?",
                                 "Is every 'new clearing' deforestation?",
                                 "Which forest data does the Forests & Biomass module use?"],
+        "🌊 Disasters": ["How does the app find floods?", "Can it warn me about a flood?"],
         "⚖️ Using results responsibly": ["Can it predict disasters?", "Can I use this for decisions about safety?"],
     }
     placed = {q for qs in groups.values() for q in qs}
@@ -929,6 +959,7 @@ PAGES: dict = {}  # page title -> st.Page, filled by main() so pages can link to
 
 
 def main():
+    from sarcompare.gui_disaster import page_disaster
     from sarcompare.gui_forest import page_forest
     from sarcompare.gui_home import page_home
 
@@ -937,6 +968,7 @@ def main():
     pages = [st.Page(page_home, title="Home", icon=":material/home:", default=True),
              st.Page(page_explore, title="Ground Motion", icon=":material/terrain:"),
              st.Page(page_forest, title="Forests & Biomass", icon=":material/forest:"),
+             st.Page(page_disaster, title="Disasters", icon=":material/flood:"),
              st.Page(page_learn, title="Learn", icon=":material/school:"),
              st.Page(page_help, title="Help & FAQ", icon=":material/help:")]
     PAGES.clear()

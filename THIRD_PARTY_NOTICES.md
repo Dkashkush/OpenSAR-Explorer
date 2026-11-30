@@ -11,6 +11,8 @@ data and software below, which are **not** covered by that copyright and remain 
 | NISAR L2 GCOV backscatter | NASA/ISRO; distributed by the ASF DAAC; free and open | "NISAR L2 GCOV data: NASA/ISRO, distributed by the ASF DAAC" |
 | ESA WorldCover 10 m 2021 v200 | © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium; CC BY 4.0 | Zanaga, D. et al. (2022), doi:10.5281/zenodo.7254221 |
 | Global Forest Change 2000-2025 v1.13 | University of Maryland (Hansen et al.); CC BY 4.0 | "Source: Hansen/UMD/Google/USGS/NASA"; Hansen, M. C. et al. (2013), *Science* 342, 850-853 |
+| JRC Global Surface Water v1.4 (1984-2021) | European Commission Joint Research Centre, Copernicus programme; free of charge without restriction of use | Pekel, J.-F. et al. (2016), *Nature* 540, 418-422 |
+| High Resolution Settlement Layer (HRSL) | Meta Data for Good and CIESIN, Columbia University; CC BY 4.0 | "Facebook Connectivity Lab and CIESIN, Columbia University (2016). High Resolution Settlement Layer" |
 | ESA CCI Biomass v7.0 | ESA Climate Change Initiative, Biomass_cci (Santoro & Cartus); NERC EDS CEDA; ESA CCI data policy | dataset citation in each report |
 | Sentinel-1 data | European Union, Copernicus programme (ESA); free, full and open | "Contains modified Copernicus Sentinel data" |
 | ARIA S1 GUNW and OPERA DISP-S1 | NASA JPL; distributed by the ASF DAAC; free and open | "Sentinel-1 interferometric products (ARIA, OPERA (NASA JPL) or HyP3 (ASF)) distributed by the ASF DAAC" |

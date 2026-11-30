@@ -85,37 +85,45 @@ def gcov_name(d: date, k: int) -> str:
 
 def write_gcov(path: Path, scene: ForestScene, d: date, k: int, bbox=DEMO_BBOX, res=20.0, seed=7) -> None:
     """A GCOV file covering the area (plus 1 km), frequency A, HH/HV, in the real layout."""
-    import h5py
-
     tr = Transformer.from_crs("EPSG:4326", CRS, always_xy=True)
     xs, ys = tr.transform([bbox[0], bbox[2], bbox[0], bbox[2]], [bbox[1], bbox[1], bbox[3], bbox[3]])
     x = np.arange(np.floor(min(xs) / res) * res - 1000, max(xs) + 1000, res) + res / 2
     y = np.arange(np.ceil(max(ys) / res) * res + 1000, min(ys) - 1000, -res) - res / 2
     X, Y = np.meshgrid(x, y)
     hv, hh = _hv(scene, X, Y, k, np.random.default_rng(seed + 31 * k))
+    write_gcov_h5(path, x, y, hh, hv, d, epsg=32644, track=149, frame=77, direction="Descending")
+
+
+def write_gcov_h5(path: Path, x, y, hh, hv, d: date, epsg: int, track: int, frame: int, direction: str,
+                  looks: float = 4.8) -> None:
+    """Write HH/HV arrays (linear power, rows north to south) as a GCOV file in the real layout, with an
+    invalid strip at the swath edge (mask 0)."""
+    import h5py
+
+    hh, hv = hh.astype("float32").copy(), hv.astype("float32").copy()
     mask = np.ones(hv.shape, "uint8")
     mask[:, :8] = 0  # a strip outside the swath
     hv[:, :8] = hh[:, :8] = np.nan
+    ch = (min(256, hv.shape[0]), min(256, hv.shape[1]))
     with h5py.File(path, "w") as h5:
         g = h5.create_group("science/LSAR/GCOV/grids/frequencyA")
         for name, arr in (("HHHH", hh), ("HVHV", hv)):
-            ds = g.create_dataset(name, data=arr, chunks=(256, 256), compression="gzip", compression_opts=1)
+            ds = g.create_dataset(name, data=arr, chunks=ch, compression="gzip", compression_opts=1)
             ds.attrs["_FillValue"] = np.float32(np.nan)
             ds.attrs["units"] = "1"
             ds.attrs["description"] = f"Covariance between {name[:2]} and {name[2:]}"
-        g.create_dataset("mask", data=mask, chunks=(256, 256), compression="gzip").attrs["_FillValue"] = np.uint8(255)
-        g.create_dataset("numberOfLooks", data=np.full(hv.shape, 4.8, "float32"), chunks=(256, 256),
-                         compression="gzip")
+        g.create_dataset("mask", data=mask, chunks=ch, compression="gzip").attrs["_FillValue"] = np.uint8(255)
+        g.create_dataset("numberOfLooks", data=np.full(hv.shape, looks, "float32"), chunks=ch, compression="gzip")
         g.create_dataset("xCoordinates", data=x)
         g.create_dataset("yCoordinates", data=y)
-        p = g.create_dataset("projection", data=np.uint32(32644))
-        p.attrs["epsg_code"] = np.int64(32644)
+        p = g.create_dataset("projection", data=np.uint32(epsg))
+        p.attrs["epsg_code"] = np.int64(epsg)
         g.create_dataset("listOfPolarizations", data=np.array([b"HH", b"HV"]))
         ident = h5.create_group("science/LSAR/identification")
         ident.create_dataset("zeroDopplerStartTime", data=np.bytes_(f"{d:%Y-%m-%d}T13:08:13.000000000"))
-        ident.create_dataset("orbitPassDirection", data=np.bytes_("Descending"))
-        ident.create_dataset("trackNumber", data=np.uint32(149))
-        ident.create_dataset("frameNumber", data=np.uint16(77))
+        ident.create_dataset("orbitPassDirection", data=np.bytes_(direction))
+        ident.create_dataset("trackNumber", data=np.uint32(track))
+        ident.create_dataset("frameNumber", data=np.uint16(frame))
         ident.create_dataset("productType", data=np.bytes_("GCOV"))
 
 

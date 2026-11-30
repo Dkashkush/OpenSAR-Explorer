@@ -1,0 +1,154 @@
+# Copyright (c) 2026 Deepa Kumari. All rights reserved. See LICENSE.
+# Runs the Disasters module (floods) on REAL NISAR GCOV data over an Indian floodplain, on GitHub's servers.
+#
+# Needs the same EARTHDATA_TOKEN repository secret as the other real-data workflows. Run it: Actions tab ->
+# "Flood test" -> Run workflow -> choose a place. Results: the run's Summary page and a downloadable artifact.
+
+name: Flood test
+
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        description: "Floodplain"
+        type: choice
+        options: [morigaon_assam, kosi_bihar, majuli_assam, darbhanga_bihar, kuttanad_kerala, custom]
+        default: morigaon_assam
+      bbox:
+        description: "custom only: 'west south east north'"
+        default: "92.10 26.10 92.50 26.40"
+      start:
+        description: "First date (YYYY-MM-DD)"
+        default: "2026-06-01"
+      end:
+        description: "Last date (YYYY-MM-DD, blank = today)"
+        default: ""
+      max_dates:
+        description: "Acquisition dates to use (spread over the period)"
+        type: choice
+        options: ["6", "10", "14", "18"]
+        default: "14"
+      direction:
+        description: "Satellite pass"
+        type: choice
+        options: [any, ASCENDING, DESCENDING]
+        default: any
+
+concurrency:  # one queue per place: runs for different places go in parallel
+  group: flood-test-${{ inputs.site }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      EARTHDATA_TOKEN: ${{ secrets.EARTHDATA_TOKEN }}
+      SITE: ${{ inputs.site }}
+      BBOX_IN: ${{ inputs.bbox }}
+      START: ${{ inputs.start }}
+      END: ${{ inputs.end }}
+      MAX_DATES: ${{ inputs.max_dates }}
+      DIRECTION: ${{ inputs.direction }}
+    steps:
+      - name: Check the inputs and the Earthdata token
+        run: |
+          if [ -z "$EARTHDATA_TOKEN" ]; then echo "::error::EARTHDATA_TOKEN secret is not set."; exit 1; fi
+          case "$SITE" in
+            morigaon_assam)  BBOX="92.10 26.10 92.50 26.40";;
+            kosi_bihar)      BBOX="86.50 25.80 86.90 26.15";;
+            majuli_assam)    BBOX="93.95 26.85 94.40 27.10";;
+            darbhanga_bihar) BBOX="85.80 26.00 86.20 26.30";;
+            kuttanad_kerala) BBOX="76.30 9.30 76.55 9.60";;
+            custom)          BBOX="$BBOX_IN";;
+            *) echo "::error::unknown site"; exit 1;;
+          esac
+          set -- $BBOX
+          [ $# -eq 4 ] || { echo "::error::bbox must be four numbers"; exit 1; }
+          for v in $BBOX; do case "$v" in *[!0-9.-]*|'') echo "::error::bbox must be four numbers"; exit 1;; esac; done
+          for d in "$START" "$END"; do
+            case "$d" in ''|[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "::error::dates must be YYYY-MM-DD"; exit 1;; esac
+          done
+          case "$DIRECTION" in any|ASCENDING|DESCENDING) ;; *) echo "::error::unknown direction"; exit 1;; esac
+          echo "BBOX=$BBOX" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install
+        run: pip install -e .
+
+      - name: Floods
+        run: |
+          extra=""
+          [ -n "$END" ] && extra="$extra --end $END"
+          [ "$DIRECTION" != any ] && extra="$extra --direction $DIRECTION"
+          sarcompare --debug flood --bbox $BBOX --name "$SITE" --start "$START" --max-dates "$MAX_DATES" $extra
+
+      - name: Results summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os, pathlib
+          site = os.environ["SITE"]
+          path = pathlib.Path("outputs") / site / "metrics.json"
+          out = []
+          if not path.exists():
+              out.append(f"## {site}: no results\n\nThe run stopped before producing results; see the step logs above.")
+          else:
+              m = json.loads(path.read_text())
+              def f(v, nd=1):
+                  return "n/a" if v is None or v != v else f"{v:,.{nd}f}"
+              st, imgs = m["stats"], m["images"]
+              out.append(f"## {site}: floods, real NISAR GCOV\n")
+              out.append(f"{len(imgs)} dates, {imgs[0]['date']} to {imgs[-1]['date']}, track {imgs[0]['track']} "
+                         f"{(imgs[0]['direction'] or '').lower()}, frames {sorted({str(i['frame']) for i in imgs})}; "
+                         f"driest image {m['driest_image']}\n")
+              out.append("| | |\n|---|---|")
+              for k, label, nd in (("flood_max_km2", "Flooded at least once (km²)", 1), ("peak_date", "Largest flood", None),
+                                   ("peak_km2", "Largest flood (km²)", 1), ("people_max", "People in flooded land", 0),
+                                   ("cropland_max_ha", "Cropland flooded (ha)", 0), ("built_max_ha", "Built-up flooded (ha)", 0),
+                                   ("flooded_veg_max_km2", "Possible flooded vegetation (km²)", 1),
+                                   ("water_detection", "Known water found (held out)", 2),
+                                   ("water_false_alarm", "Dry land called water (held out)", 3),
+                                   ("water_land_gap_db", "Water vs land contrast (dB)", 1),
+                                   ("known_water_level", "JRC occurrence used as known water (%)", 0)):
+                  v = st.get(k)
+                  out.append(f"| {label} | {v if nd is None else f(v, nd)} |")
+              out.append("\n### Image by image\n")
+              out.append("| image | water km² | flood km² | people | cropland ha | flooded veg km² | level dB | valid |")
+              out.append("|---|---|---|---|---|---|---|---|")
+              for i, d in enumerate(m["by_date"]):
+                  lvl = m["water_levels_db"][i] if i < len(m["water_levels_db"]) else None
+                  out.append(f"| {d['date']}{' (driest)' if d['date'] == m['driest_image'] else ''} | {f(d['water_km2'])} | "
+                             f"{f(d['flood_km2'])} | {f(d['people'], 0)} | {f(d['cropland_ha'], 0)} | "
+                             f"{f(d['flooded_veg_km2'])} | {lvl} | {imgs[i]['valid_fraction']} |")
+              if m["zones"]:
+                  out.append("\n### Largest zones by people (top 15)\n")
+                  out.append("| # | ha | lat | lon | first | last | days | people | cropland ha | usually floods |")
+                  out.append("|---|---|---|---|---|---|---|---|---|---|")
+                  for z in m["zones"][:15]:
+                      out.append(f"| {z['zone']} | {z['area_ha']} | {z['latitude']} | {z['longitude']} | {z['first_seen']} | "
+                                 f"{z['last_seen']} | {z['days_flooded']} | {z['people']} | {z['cropland_ha']} | {z['usually_floods']} |")
+              out.append("\n### Notes\n")
+              icon = {"good": "✅", "warn": "⚠️"}
+              for n in m["notes"]:
+                  out.append(f"- {icon.get(n['level'], 'ℹ️')} **{n['stage']}**: {n['text']}")
+          text = "\n".join(out)
+          print(text)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
+              fh.write(text + "\n")
+          PY
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flood-${{ inputs.site }}
+          path: outputs/
+          retention-days: 30
+          if-no-files-found: warn

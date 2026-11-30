@@ -19,13 +19,11 @@ from ..notes import GOOD, INFO, WARN, Note
 from ..products import Product
 from . import analysis as A
 from . import reference as R
-from .gcov import Backscatter, choose_geometry, read_gcov, scan_gcov, search_gcov, thin_dates
+from .gcov import Backscatter, GCOVStages, NoGCOVError, StageEvent  # NoGCOVError is re-exported (__all__)
+
+__all__ = ["ForestConfig", "ForestEvent", "ForestPipeline", "ForestResult", "NoGCOVError", "summary", "zones_geojson"]
 
 GCOV_FIRST = date(2026, 6, 1)  # first GCOV products over India in the ASF archive (provisional from July 2026)
-
-
-class NoGCOVError(RuntimeError):
-    """No usable NISAR GCOV image over the area and period."""
 
 
 @dataclass
@@ -80,12 +78,7 @@ class ForestConfig:
         return d
 
 
-@dataclass
-class ForestEvent:
-    stage: str
-    message: str
-    notes: list[Note] = field(default_factory=list)
-    progress: float | None = None
+ForestEvent = StageEvent  # one event type for every module's stages
 
 
 @dataclass
@@ -129,7 +122,10 @@ ZONE_CODES = {"new": 1, "unmapped": 2, "hansen": 3}
 CLEAR_MARGIN_DB = 1.5  # 'lost since 2021' zones this far below the open-land level are labelled clearly open
 
 
-class ForestPipeline:
+class ForestPipeline(GCOVStages):
+    min_dates_note = ("biomass can be mapped, but new clearing needs at least three images to be dated and "
+                      "confirmed")
+
     def __init__(self, cfg: ForestConfig, on_event: Callable[[ForestEvent], None] | None = None):
         self.cfg = cfg
         self.aoi = cfg.get_aoi()
@@ -141,96 +137,6 @@ class ForestPipeline:
         notes = notes or []
         self.result.notes.extend(notes)
         self.on_event(ForestEvent(stage, message, notes, progress))
-
-    # ------------------------------------------------------------------ search
-    def search(self) -> list[Product]:
-        cfg = self.cfg
-        if cfg.gcov_source == "LOCAL":
-            found = scan_gcov(cfg.gcov_dir)
-            found = [p for p in found if (not cfg.start or p.date1 >= cfg.start) and (not cfg.end or p.date1 <= cfg.end)]
-            if cfg.flight_direction:
-                found = [p for p in found if p.flight_direction == cfg.flight_direction]
-        else:
-            found = search_gcov(self.aoi, cfg.start, cfg.end, cfg.flight_direction)
-        if not found:
-            first = "NISAR GCOV images over India start in June 2026 (provisional; validated from November 2026)"
-            raise NoGCOVError(f"No NISAR GCOV images were found over this area for the dates chosen. {first}; "
-                              "choose dates from then on, or a slightly different area.")
-        chosen, notes = choose_geometry(found)
-        kept = thin_dates(chosen, cfg.max_dates)
-        if len(kept) < len(chosen):
-            notes.append(Note("search", INFO, f"{len(chosen)} images are available on this track; {len(kept)} spread "
-                                              "over the period are used (the first and the last included), to keep "
-                                              "the run quick. Raise 'Images to use' for more."))
-        if len(kept) < 3:
-            notes.append(Note("search", WARN, f"Only {len(kept)} image(s): biomass can be mapped, but new clearing "
-                                              "needs at least three images to be dated and confirmed."))
-        self.result.products = kept
-        self.emit("search", f"Selected {len(kept)} NISAR GCOV images ({kept[0].date1} to {kept[-1].date1})", notes)
-        return kept
-
-    # ------------------------------------------------------------------ load
-    def _session(self):
-        if self._asf_session is None:
-            from ..download import make_session
-
-            self._asf_session = make_session(self.cfg.earthdata_token)
-        return self._asf_session
-
-    def _read(self, p: Product) -> Backscatter:
-        cfg = self.cfg
-        if p.local_path is not None:
-            return read_gcov(p.local_path, self.aoi, cfg.resolution_m, cfg.frequency, name=p.name)
-        from ..remote import open_remote
-
-        with open_remote(p.url, self._session()) as f:
-            return read_gcov(f, self.aoi, cfg.resolution_m, cfg.frequency, name=p.name)
-
-    def load(self) -> None:
-        from ..remote import AccessError
-
-        r, cfg = self.result, self.cfg
-        if any(p.local_path is None for p in r.products):
-            self.emit("load", f"Reading {len(r.products)} NISAR images directly from ASF, only the part over your area",
-                      [Note("load", INFO, "Each GCOV file is several GB; only the few tens of MB over your area are "
-                                          "transferred, then averaged to "
-                                          f"{cfg.resolution_m:.0f} m cells (this also removes radar speckle).")])
-        scenes, skipped = [], []
-        for k, p in enumerate(r.products):
-            self.on_event(ForestEvent("load", f"{k + 1}/{len(r.products)}: NISAR {p.date1}", progress=k / len(r.products)))
-            try:
-                scenes.append(self._read(p))
-            except AccessError:
-                raise
-            except (ValueError, KeyError, OSError, RuntimeError) as e:
-                skipped.append(Note("load", WARN, f"Could not use NISAR {p.date1} ({p.name}): {e}"))
-        if not scenes:
-            raise NoGCOVError("None of the NISAR images could be read. " + " ".join(n.text for n in skipped[:2]))
-        scenes.sort(key=lambda s: s.date)
-        grid = R.Grid.around(self.aoi, str(scenes[0].hv.rio.crs), cfg.resolution_m)
-        hv, hh = [], []
-        for s in scenes:
-            hv.append(self._on_grid(s.hv, grid))
-            hh.append(self._on_grid(s.hh, grid) if s.hh is not None else np.full(grid.shape, np.nan, "float32"))
-        r.scenes, r.grid = scenes, grid
-        r.hv_db = A.to_db(np.stack(hv)).astype("float32")
-        r.hh_db = A.to_db(np.stack(hh)).astype("float32") if any(s.hh is not None for s in scenes) else None
-        notes = skipped + [n for s in scenes for n in s.notes]
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)
-            med = float(np.nanmedian(r.hv_db))
-        notes.append(Note("load", INFO, f"Read {len(scenes)} images from {scenes[0].date} to {scenes[-1].date}; median "
-                                        f"HV backscatter over the area {med:.1f} dB (radiometrically terrain-"
-                                        "corrected gamma-naught)."))
-        self.emit("load", f"Read {len(scenes)} NISAR images", notes, progress=1.0)
-
-    @staticmethod
-    def _on_grid(da, grid: R.Grid) -> np.ndarray:
-        if str(da.rio.crs) == grid.crs:
-            out = da.reindex(x=grid.x, y=grid.y, method="nearest", tolerance=grid.res / 4)
-        else:
-            out = da.rio.reproject_match(grid.da(np.zeros(grid.shape, "float32"), "t"), resampling=5)  # average
-        return np.asarray(out.values, dtype="float32")
 
     # ------------------------------------------------------------------ reference data
     def reference(self) -> None:

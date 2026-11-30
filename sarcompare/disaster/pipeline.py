@@ -1,0 +1,437 @@
+# Copyright (c) 2026 Deepa Kumari. All rights reserved. See LICENSE.
+"""Flood run for one area: find NISAR GCOV images, map water on each date, separate floods from normal water,
+count the people, fields and built-up land affected, and write maps, tables and a report."""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import asdict, dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Callable
+
+import numpy as np
+
+from ..aoi import AOI
+from ..biomass.analysis import label_zones, spatial_blocks
+from ..biomass.gcov import Backscatter, GCOVStages, NoGCOVError, StageEvent
+from ..notes import GOOD, INFO, WARN, Note
+from ..products import Product
+from . import reference as R
+from . import water as W
+
+__all__ = ["FloodConfig", "FloodPipeline", "FloodResult", "FloodZone", "NoGCOVError", "summary"]
+
+FLOOD_CODES = {"flood": 1, "flooded_vegetation": 2, "normal_water": 3}
+
+
+@dataclass
+class FloodConfig:
+    aoi: list | str | None = None
+    name: str = "flood_area"
+    start: date | None = None
+    end: date | None = None
+    resolution_m: float = 40.0  # floods need finer cells than biomass; 40 m averages ~16 GCOV pixels (speckle ~0.5 dB)
+    frequency: str = "A"
+    flight_direction: str | None = None
+    max_dates: int = 12
+    gcov_source: str = "ASF"  # ASF (search and read remotely) or LOCAL (files in gcov_dir)
+    gcov_dir: str | None = None
+    permanent_occurrence: float = 75.0  # JRC occurrence (%) above which water is the river or lake itself
+    rise_db: float = 3.0  # HH brightening that suggests water under vegetation
+    min_zone_ha: float = 5.0
+    reference_files: dict = field(default_factory=dict)  # local files instead of the web archives (demo, tests)
+    output_dir: str = "outputs"
+    seed: int = 7
+    extra: dict = field(default_factory=dict)
+    earthdata_token: str | None = field(default=None, repr=False)  # per run; never written out
+
+    def __post_init__(self):
+        for k in ("start", "end"):
+            if isinstance(getattr(self, k), str):
+                setattr(self, k, date.fromisoformat(getattr(self, k)))
+        if self.gcov_source not in ("ASF", "LOCAL"):
+            raise ValueError("gcov_source must be ASF or LOCAL")
+        if self.gcov_source == "LOCAL" and not self.gcov_dir:
+            raise ValueError("gcov_dir is required when gcov_source is LOCAL")
+        if self.resolution_m < 20:
+            raise ValueError("resolution_m must be at least 20 m (the GCOV posting is 10-20 m)")
+
+    def get_aoi(self) -> AOI:
+        if self.aoi is None:
+            raise ValueError("No area configured")
+        return AOI.parse(self.aoi, name=self.name)
+
+    @property
+    def run_dir(self) -> Path:
+        return Path(self.output_dir) / self.name
+
+    def to_dict(self) -> dict:
+        d = asdict(self)
+        d.pop("earthdata_token", None)
+        d["start"] = str(self.start) if self.start else None
+        d["end"] = str(self.end) if self.end else None
+        return d
+
+
+@dataclass
+class FloodZone:
+    id: int
+    area_ha: float
+    lat: float
+    lon: float
+    first: date
+    last: date
+    days: float  # time at least a quarter of it was under water
+    people: float
+    cropland_ha: float
+    built_ha: float
+    share_seasonal: float  # share of the zone that floods often in the JRC record (occurrence 10-75 %)
+
+    def to_row(self) -> dict:
+        return {"zone": self.id, "area_ha": round(self.area_ha, 1), "latitude": round(self.lat, 5),
+                "longitude": round(self.lon, 5), "first_seen": str(self.first), "last_seen": str(self.last),
+                "days_flooded": round(self.days), "people": int(round(self.people)),
+                "cropland_ha": round(self.cropland_ha, 1), "built_up_ha": round(self.built_ha, 1),
+                "usually_floods": round(self.share_seasonal, 2)}
+
+
+@dataclass
+class FloodResult:
+    config: FloodConfig
+    products: list[Product] = field(default_factory=list)
+    scenes: list[Backscatter] = field(default_factory=list)
+    grid: R.Grid | None = None
+    hv_db: np.ndarray | None = None
+    hh_db: np.ndarray | None = None
+    ref: dict = field(default_factory=dict)
+    test: np.ndarray | None = None
+    checks: list = field(default_factory=list)  # WaterCheck per image (None where it could not be checked)
+    levels: np.ndarray | None = None  # HH water level per image (dB)
+    water: np.ndarray | None = None  # (date, y, x) open water
+    flood: np.ndarray | None = None  # (date, y, x) flood water (open)
+    flooded_veg: np.ndarray | None = None  # (date, y, x) possible flooded vegetation
+    permanent: np.ndarray | None = None
+    ref_index: int | None = None
+    days: np.ndarray | None = None  # days flooded per cell
+    zones: list[FloodZone] = field(default_factory=list)
+    zone_labels: np.ndarray | None = None
+    by_date: list[dict] = field(default_factory=list)
+    stats: dict = field(default_factory=dict)
+    notes: list[Note] = field(default_factory=list)
+    figures: dict = field(default_factory=dict)
+    outputs: dict = field(default_factory=dict)
+
+    @property
+    def dates(self) -> list[date]:
+        return [s.date for s in self.scenes]
+
+    @property
+    def synthetic(self) -> bool:
+        return bool(self.config.extra.get("synthetic"))
+
+    @property
+    def co_pol(self) -> np.ndarray | None:
+        """HH (or VV) when the images have it, else HV: water is darkest in the co-polarised channel."""
+        if self.hh_db is not None and np.isfinite(self.hh_db).any():
+            return self.hh_db
+        return self.hv_db
+
+    @property
+    def peak_index(self) -> int | None:
+        if not self.by_date:
+            return None
+        return int(np.argmax([d["flood_km2"] for d in self.by_date]))
+
+
+class FloodPipeline(GCOVStages):
+    min_dates_note = "water can be mapped, but a flood needs a drier image to compare with; use a longer period"
+
+    def __init__(self, cfg: FloodConfig, on_event: Callable[[StageEvent], None] | None = None):
+        self.cfg = cfg
+        self.aoi = cfg.get_aoi()
+        self.result = FloodResult(config=cfg)
+        self.on_event = on_event or (lambda e: None)
+        self._asf_session = None
+
+    def emit(self, stage: str, message: str, notes: list[Note] | None = None, progress=None):
+        notes = notes or []
+        self.result.notes.extend(notes)
+        self.on_event(StageEvent(stage, message, notes, progress))
+
+    # ------------------------------------------------------------------ reference data
+    def reference(self) -> None:
+        r, cfg, grid = self.result, self.cfg, self.result.grid
+        files = cfg.reference_files or {}
+        offline = bool(files)
+        notes = []
+        for key, label, reader in (("occurrence", "JRC Global Surface Water", R.occurrence),
+                                   ("population", "the HRSL population map", R.population)):
+            if offline and not files.get(key):
+                continue
+            try:
+                r.ref[key] = reader(grid, [files[key]] if files.get(key) else None)
+            except OSError as e:
+                notes.append(Note("reference", WARN, f"{label} could not be read ({str(e)[:160]})."))
+        if not offline or files.get("worldcover"):
+            try:
+                r.ref["worldcover"] = R.worldcover(grid, [files["worldcover"]] if files.get("worldcover") else None)
+            except OSError as e:
+                notes.append(Note("reference", WARN, f"ESA WorldCover could not be read ({str(e)[:160]}); cropland "
+                                                     "and built-up land are not counted."))
+        occ = r.ref.get("occurrence")
+        if occ is not None:
+            seasonal = np.nanmean((occ >= 10) & (occ < cfg.permanent_occurrence))
+            notes.append(Note("reference", INFO, f"JRC Global Surface Water (1984-2021): {np.nanmean(occ >= cfg.permanent_occurrence):.0%} "
+                                                 f"of the area is (nearly) always water, and {seasonal:.0%} is often "
+                                                 "under water in some seasons (floodplain, wetlands)."))
+        pop = r.ref.get("population")
+        if pop is not None:
+            notes.append(Note("reference", INFO, f"About {pop.sum():,.0f} people live in the area (HRSL)."))
+        self.emit("reference", "Added the water record, land cover and population", notes)
+
+    # ------------------------------------------------------------------ water and floods
+    def water(self) -> None:
+        r, cfg = self.result, self.cfg
+        cube = r.co_pol
+        occ = r.ref.get("occurrence")
+        if occ is None:
+            raise RuntimeError("The JRC Global Surface Water record could not be read, so water cannot be told from "
+                               "land reliably here. Try again later.")
+        wc = r.ref.get("worldcover")
+        known_water, dry_land, level_used = W.reference_classes(occ, wc)
+        r.test = spatial_blocks(r.grid.shape, max(3, round(2000 / cfg.resolution_m)), seed=cfg.seed)
+        r.checks = [W.check_image(c, known_water, dry_land, r.test) for c in cube]
+        r.levels, med = W.stable_thresholds(r.checks)
+        r.water = W.water_maps(cube, r.levels)
+        valid = np.isfinite(cube)
+        r.ref_index = W.reference_index(r.water, valid)
+        r.permanent = np.nan_to_num(occ) >= cfg.permanent_occurrence
+        if wc is not None:
+            r.permanent |= np.nan_to_num(wc["water"]) >= 0.5
+        r.flood = W.floods(r.water, r.ref_index, r.permanent)
+        notes = []
+        ok = [c for c in r.checks if c is not None]
+        if ok:
+            det = float(np.median([c.detection for c in ok]))
+            fa = float(np.median([c.false_alarm for c in ok]))
+            ba = float(np.median([c.balanced_accuracy for c in ok]))
+            gap = float(np.median([c.land_db - c.water_db for c in ok]))
+            r.stats.update(water_detection=det, water_false_alarm=fa, water_balanced_accuracy=ba,
+                           water_level_db=med, water_land_gap_db=gap, known_water_level=level_used)
+            lvl = GOOD if ba >= 0.9 else (INFO if ba >= 0.75 else WARN)
+            known = "permanent" if level_used >= 90 else f"usually (at least {level_used}% of the time)"
+            notes.append(Note("water", lvl,
+                              f"Water is {gap:.0f} dB darker than dry land in NISAR's co-polarised channel here. On "
+                              f"held-out blocks the app finds {det:.0%} of the water the JRC record shows as {known} "
+                              f"water, and calls {fa:.0%} of never-wet land water (median over the images; balanced "
+                              f"accuracy {ba:.0%})."))
+        if len(r.scenes) > 1:
+            ref_date = r.dates[r.ref_index]
+            share = float(r.water[r.ref_index][valid.all(axis=0)].mean()) if valid.all(axis=0).any() else math.nan
+            notes.append(Note("water", INFO, f"Driest image: {ref_date} ({share:.0%} of the area under water); floods are "
+                                             "water that is not there on that image and is not permanent water."))
+        vegetated = None
+        if wc is not None:
+            vegetated = (np.nan_to_num(wc["tree"]) + np.nan_to_num(wc["crop"]) + np.nan_to_num(wc["mangrove"])
+                         + np.nan_to_num(wc.get("wetland", 0))) >= 0.5
+        if vegetated is not None and r.hh_db is not None and np.isfinite(r.hh_db).any() and len(r.scenes) > 1:
+            r.flooded_veg = W.flooded_vegetation(r.hh_db, W.drier_images(r.water, valid), vegetated & ~r.permanent,
+                                                 r.water, cfg.rise_db)
+        self.emit("water", "Mapped water on every image", notes)
+
+    def impacts(self) -> None:
+        r, cfg = self.result, self.cfg
+        grid, dates = r.grid, r.dates
+        pop = r.ref.get("population")
+        wc = r.ref.get("worldcover")
+        crop = np.nan_to_num(wc["crop"]) if wc is not None else None
+        built = np.nan_to_num(wc["built"]) if wc is not None else None
+        ha = grid.cell_ha
+        r.by_date = []
+        for k, d in enumerate(dates):
+            f = r.flood[k]
+            row = {"date": str(d), "water_km2": float(r.water[k].sum() * ha / 100), "flood_km2": float(f.sum() * ha / 100),
+                   "people": float(pop[f].sum()) if pop is not None else None,
+                   "cropland_ha": float(crop[f].sum() * ha) if crop is not None else None,
+                   "built_ha": float(built[f].sum() * ha) if built is not None else None,
+                   "flooded_veg_km2": float(r.flooded_veg[k].sum() * ha / 100) if r.flooded_veg is not None else None}
+            r.by_date.append(row)
+        ever = r.flood.any(axis=0)
+        r.days = W.duration_days(r.flood, dates)
+        st = r.stats
+        st.update(flood_max_km2=float(ever.sum() * ha / 100),
+                  people_max=float(pop[ever].sum()) if pop is not None else None,
+                  cropland_max_ha=float(crop[ever].sum() * ha) if crop is not None else None,
+                  built_max_ha=float(built[ever].sum() * ha) if built is not None else None)
+        if r.flooded_veg is not None:
+            st["flooded_veg_max_km2"] = float(r.flooded_veg.any(axis=0).sum() * ha / 100)
+        peak = r.peak_index
+        if peak is not None:
+            st.update(peak_date=str(dates[peak]), peak_km2=r.by_date[peak]["flood_km2"],
+                      peak_people=r.by_date[peak]["people"])
+        # zones: connected patches of land flooded at least once
+        min_cells = max(1, math.ceil(cfg.min_zone_ha / ha))
+        lab, n = label_zones(ever, min_cells)
+        lon, lat = grid.lonlat()
+        occ = np.nan_to_num(r.ref.get("occurrence", np.zeros(grid.shape)))
+        zones = []
+        weights = W.duration_days(np.eye(len(dates), dtype=bool)[:, :, None], dates)[:, 0]  # days each image stands for
+        for z in range(1, n + 1):
+            sel = lab == z
+            share = np.array([(r.flood[k] & sel).sum() / sel.sum() for k in range(len(dates))])
+            seen = [k for k in range(len(dates)) if share[k] >= 0.05] or [int(np.argmax(share))]
+            zones.append(FloodZone(
+                id=z, area_ha=float(sel.sum() * ha), lat=float(lat[sel].mean()), lon=float(lon[sel].mean()),
+                first=dates[seen[0]], last=dates[seen[-1]], days=float(weights[share >= 0.25].sum()),
+                people=float(pop[sel].sum()) if pop is not None else 0.0,
+                cropland_ha=float(crop[sel].sum() * ha) if crop is not None else 0.0,
+                built_ha=float(built[sel].sum() * ha) if built is not None else 0.0,
+                share_seasonal=float(((occ[sel] >= 10) & (occ[sel] < cfg.permanent_occurrence)).mean())))
+        zones.sort(key=lambda z: -z.people if pop is not None else -z.area_ha)
+        r.zones, r.zone_labels = zones, lab
+        notes = []
+        if peak is not None and st["flood_max_km2"] > 0:
+            pk = r.by_date[peak]
+            text = (f"Largest flood extent on {dates[peak]}: {pk['flood_km2']:,.1f} km²"
+                    + (f", where about {pk['people']:,.0f} people live" if pk["people"] is not None else "")
+                    + (f", including {pk['cropland_ha']:,.0f} ha of cropland" if pk["cropland_ha"] else "") + ".")
+            notes.append(Note("impact", WARN, text))
+            notes.append(Note("impact", INFO,
+                              f"Land flooded on at least one image: {st['flood_max_km2']:,.1f} km² in {len(zones)} "
+                              f"zone{'s' if len(zones) != 1 else ''} of {cfg.min_zone_ha:g} ha or more"
+                              + (f"; about {st['people_max']:,.0f} people live there" if st["people_max"] is not None
+                                 else "") + "."))
+            seasonal = sum(z.area_ha * z.share_seasonal for z in zones) / max(sum(z.area_ha for z in zones), 1e-9)
+            notes.append(Note("impact", INFO,
+                              f"{seasonal:.0%} of the flooded land floods often in the JRC record (seasonal floodplain); "
+                              f"the rest floods rarely, so this year's water there is more unusual."))
+        else:
+            notes.append(Note("impact", GOOD, "No flooding beyond the driest image's water and permanent water was "
+                                              "found in this period."))
+        if st.get("flooded_veg_max_km2"):
+            notes.append(Note("impact", INFO,
+                              f"Possible flooded vegetation (water under trees or tall crops, which brightens L-band "
+                              f"radar): {st['flooded_veg_max_km2']:,.1f} km² at most. A weaker signal than open water: "
+                              "treat as likely, not certain."))
+        self.emit("impact", f"Found {len(zones)} flood zones", notes)
+
+    # ------------------------------------------------------------------ outputs
+    def figures(self) -> None:
+        from . import figures as F
+
+        r = self.result
+        self.emit("figures", "Drawing maps")
+        for name, fn in F.ALL.items():
+            try:
+                r.figures[name] = {t: fn(r, t) for t in ("light", "dark")}
+            except F.Skip:
+                continue
+
+    def extent_map(self) -> np.ndarray:
+        """1 = flood (open water), 2 = possible flooded vegetation, 3 = normal water; 0 = dry."""
+        r = self.result
+        out = np.zeros(r.grid.shape, dtype="uint8")
+        out[r.permanent | r.water[r.ref_index]] = FLOOD_CODES["normal_water"]
+        if r.flooded_veg is not None:
+            out[r.flooded_veg.any(axis=0)] = FLOOD_CODES["flooded_vegetation"]
+        out[r.flood.any(axis=0)] = FLOOD_CODES["flood"]
+        return out
+
+    def write_outputs(self) -> Path:
+        from .. import provenance
+        from .report import build_report
+
+        r, cfg = self.result, self.cfg
+        out = cfg.run_dir
+        out.mkdir(parents=True, exist_ok=True)
+        tags = {k.upper(): v for k, v in provenance().items()}
+        layers = [("flood_extent", self.extent_map().astype("float32")), ("days_flooded", r.days)]
+        if r.peak_index is not None:
+            layers.append((f"water_{r.dates[r.peak_index]}", r.water[r.peak_index].astype("float32")))
+        layers.append(("nisar_copol_db_driest", r.co_pol[r.ref_index]))
+        for key, arr in layers:
+            path = out / f"{key}.tif"
+            r.grid.da(arr, key).rio.to_raster(path, driver="GTiff", compress="deflate", tags=tags)
+            r.outputs[key] = str(path)
+        if r.by_date:
+            import csv
+
+            path = out / "flood_by_date.csv"
+            with path.open("w", newline="") as fh:
+                w = csv.DictWriter(fh, fieldnames=list(r.by_date[0]))
+                w.writeheader()
+                w.writerows(r.by_date)
+            r.outputs["by_date_csv"] = str(path)
+        if r.zones:
+            import csv
+
+            path = out / "flood_zones.csv"
+            rows = [z.to_row() for z in r.zones]
+            with path.open("w", newline="") as fh:
+                w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+                w.writeheader()
+                w.writerows(rows)
+            r.outputs["zones_csv"] = str(path)
+            gj = out / "flood_zones.geojson"
+            gj.write_text(json.dumps(zones_geojson(r), default=str))
+            r.outputs["zones_geojson"] = str(gj)
+        fig_dir = out / "figures"
+        fig_dir.mkdir(exist_ok=True)
+        for name, themes in r.figures.items():
+            (fig_dir / f"{name}.png").write_bytes(themes["light"])
+        (out / "metrics.json").write_text(json.dumps(summary(r), indent=2, default=str))
+        r.outputs["metrics"] = str(out / "metrics.json")
+        report = out / "report.html"
+        report.write_text(build_report(r), encoding="utf-8")
+        r.outputs["report"] = str(report)
+        self.emit("report", f"Wrote the report, maps and tables to {out}")
+        return report
+
+    def run(self) -> FloodResult:
+        self.search()
+        self.load()
+        self.reference()
+        self.water()
+        self.impacts()
+        self.figures()
+        self.write_outputs()
+        return self.result
+
+
+def zones_geojson(r: FloodResult) -> dict:
+    import rasterio.features
+    from pyproj import Transformer
+    from shapely.geometry import mapping, shape
+    from shapely.ops import transform, unary_union
+
+    tr = Transformer.from_crs(r.grid.crs, "EPSG:4326", always_xy=True).transform
+    feats = []
+    for z in r.zones:
+        sel = r.zone_labels == z.id
+        polys = [shape(g) for g, v in rasterio.features.shapes(sel.astype("uint8"), mask=sel,
+                                                                transform=r.grid.transform) if v == 1]
+        if polys:
+            feats.append({"type": "Feature", "geometry": mapping(transform(tr, unary_union(polys).simplify(r.grid.res / 4))),
+                          "properties": z.to_row()})
+    return {"type": "FeatureCollection", "features": feats}
+
+
+def summary(r: FloodResult) -> dict:
+    from .. import provenance
+
+    return {
+        "software": provenance(),
+        "config": r.config.to_dict(),
+        "images": [{"date": str(s.date), "name": s.name, "track": s.track, "direction": s.direction,
+                    "frame": s.frame, "valid_fraction": round(s.valid_fraction, 3)} for s in r.scenes],
+        "driest_image": str(r.dates[r.ref_index]) if r.ref_index is not None else None,
+        "water_levels_db": [round(float(v), 2) for v in (r.levels if r.levels is not None else [])],
+        "water_checks": [c.to_dict() if c is not None else None for c in r.checks],
+        "by_date": r.by_date,
+        "stats": r.stats,
+        "zones": [z.to_row() for z in r.zones],
+        "notes": [n.to_dict() for n in r.notes],
+        "citations": {**R.CITATIONS},
+    }

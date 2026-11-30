@@ -232,7 +232,7 @@ def test_app_opens_on_home_with_both_modules():
     at.run()
     assert not at.exception
     html = " ".join(md.value for md in at.markdown)
-    assert 'class="hero"' in html and "Ground Motion" in html and "Forests &amp; Biomass" in html
+    assert 'class="hero"' in html and "Ground Motion" in html and "Forests &amp; Biomass" in html and "Disasters" in html
     assert "How it works" in html and "Terms of use" in html  # footer
 
 

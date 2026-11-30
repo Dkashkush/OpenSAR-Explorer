@@ -21,6 +21,7 @@ also removes most of the speckle.
 from __future__ import annotations
 
 import re
+import warnings
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -110,14 +111,15 @@ def dedupe(products: list[Product]) -> list[Product]:
 
 
 def choose_geometry(products: list[Product]) -> tuple[list[Product], list[Note]]:
-    """Images from one viewing geometry (pass direction, track, frame): changes in backscatter are only
-    comparable from the same geometry. The group with the most dates, weighted by how much of the area it
-    covers, is used."""
+    """Images from one viewing geometry (pass direction and track): changes in backscatter are only comparable
+    from the same geometry. Consecutive frames of a track are taken together, so an area across a frame boundary
+    is covered by joining them. The track with the most dates, weighted by how much of the area it covers, is
+    used."""
     from ..search import coverage
 
     groups: dict[tuple, list[Product]] = {}
     for p in products:
-        groups.setdefault((p.flight_direction, p.track, p.frame), []).append(p)
+        groups.setdefault((p.flight_direction, p.track), []).append(p)
     if not groups:
         return [], []
 
@@ -126,28 +128,34 @@ def choose_geometry(products: list[Product]) -> tuple[list[Product], list[Note]]
         return len({p.date1 for p in item[1]}) * (cov if cov is not None else 1.0), cov or 0
 
     ranked = sorted(groups.items(), key=score, reverse=True)
-    (direction, track, frame), chosen = ranked[0]
+    (direction, track), chosen = ranked[0]
     cov = coverage(chosen)
-    text = (f"Using {len(chosen)} NISAR images from track {track} ({(direction or '?').lower()}), frame {frame}"
+    frames = sorted({p.frame for p in chosen if p.frame is not None})
+    n_dates = len({p.date1 for p in chosen})
+    where = (f"frame {frames[0]}" if len(frames) == 1 else
+             "frames " + " + ".join(str(f) for f in frames) + " joined") if frames else "its frames"
+    text = (f"Using {n_dates} NISAR acquisition dates from track {track} ({(direction or '?').lower()}), {where}"
             + (f", covering {cov:.0%} of the area" if cov is not None else "") + ".")
     if len(ranked) > 1:
-        others = ", ".join(f"track {t} frame {f} ({len(g)})" for (_, t, f), g in ranked[1:4])
-        text += (f" Other geometries over the area: {others}; they are not mixed in, because backscatter "
-                 "changes with the viewing angle.")
+        others = ", ".join(f"track {t} ({len({p.date1 for p in g})} dates)" for (_, t), g in ranked[1:4])
+        text += (f" Other tracks over the area: {others}; they are not mixed in, because backscatter changes with "
+                 "the viewing angle.")
     notes = [Note("search", INFO, text)]
     if cov is not None and cov < 0.9:
-        notes.append(Note("search", WARN, f"The chosen frame covers only {cov:.0%} of the area; the rest stays "
-                                          "empty. A smaller area inside one frame avoids this."))
+        notes.append(Note("search", WARN, f"This track covers only {cov:.0%} of the area; the rest stays empty. A "
+                                          "smaller area avoids this."))
     return chosen, notes
 
 
 def thin_dates(products: list[Product], n: int) -> list[Product]:
-    """At most ``n`` images spread evenly over the period, always keeping the first and the last."""
-    products = sorted(products, key=lambda p: p.date1 or date.min)
-    if n <= 0 or len(products) <= n:
+    """The images of at most ``n`` acquisition dates spread evenly over the period, always keeping the first and
+    the last date (all frames of a kept date are kept)."""
+    products = sorted(products, key=lambda p: (p.date1 or date.min, p.frame or 0))
+    dates = sorted({p.date1 for p in products})
+    if n <= 0 or len(dates) <= n:
         return products
-    idx = sorted(set(np.linspace(0, len(products) - 1, n).round().astype(int).tolist()))
-    return [products[i] for i in idx]
+    keep = {dates[i] for i in set(np.linspace(0, len(dates) - 1, n).round().astype(int).tolist())}
+    return [p for p in products if p.date1 in keep]
 
 
 @dataclass
@@ -160,7 +168,7 @@ class Backscatter:
     hh: xr.DataArray | None  # co-polarised (HH, or VV)
     track: int | None = None
     direction: str | None = None
-    frame: int | None = None
+    frame: int | str | None = None  # 'a+b' when frames of one pass were joined
     looks: float | None = None
     valid_fraction: float = 1.0
     notes: list[Note] = field(default_factory=list)
@@ -273,3 +281,138 @@ def read_gcov(source, aoi: AOI, resolution_m: float = 100.0, frequency: str = "A
                        direction=direction or info.get("direction"),
                        frame=int(np.asarray(frame).ravel()[0]) if frame is not None else info.get("frame"),
                        looks=looks, valid_fraction=vf, notes=notes)
+
+
+class NoGCOVError(RuntimeError):
+    """No usable NISAR GCOV image over the area and period."""
+
+
+@dataclass
+class StageEvent:
+    stage: str
+    message: str
+    notes: list[Note] = field(default_factory=list)
+    progress: float | None = None
+
+
+class GCOVStages:
+    """Search and load stages shared by the modules that use NISAR GCOV (Forests & Biomass, Disasters). The
+    pipeline provides ``cfg`` (aoi, start, end, gcov_source, gcov_dir, flight_direction, max_dates, resolution_m,
+    frequency, earthdata_token), ``aoi``, ``result`` (products, scenes, grid, hv_db, hh_db), ``emit`` and
+    ``on_event``."""
+
+    min_dates_note = "changes need at least three images to be dated and confirmed"
+    _asf_session = None
+
+    # ------------------------------------------------------------------ search
+    def search(self) -> list[Product]:
+        cfg = self.cfg
+        if cfg.gcov_source == "LOCAL":
+            found = scan_gcov(cfg.gcov_dir)
+            found = [p for p in found if (not cfg.start or p.date1 >= cfg.start) and (not cfg.end or p.date1 <= cfg.end)]
+            if cfg.flight_direction:
+                found = [p for p in found if p.flight_direction == cfg.flight_direction]
+        else:
+            found = search_gcov(self.aoi, cfg.start, cfg.end, cfg.flight_direction)
+        if not found:
+            first = "NISAR GCOV images over India start in June 2026 (provisional; validated from November 2026)"
+            raise NoGCOVError(f"No NISAR GCOV images were found over this area for the dates chosen. {first}; "
+                              "choose dates from then on, or a slightly different area.")
+        chosen, notes = choose_geometry(found)
+        kept = thin_dates(chosen, cfg.max_dates)
+        if len(kept) < len(chosen):
+            notes.append(Note("search", INFO, f"{len(chosen)} images are available on this track; {len(kept)} spread "
+                                              "over the period are used (the first and the last included), to keep "
+                                              "the run quick. Raise 'Images to use' for more."))
+        if len(kept) < 3:
+            notes.append(Note("search", WARN, f"Only {len(kept)} image(s): {self.min_dates_note}."))
+        self.result.products = kept
+        self.emit("search", f"Selected {len(kept)} NISAR GCOV images ({kept[0].date1} to {kept[-1].date1})", notes)
+        return kept
+
+    # ------------------------------------------------------------------ load
+    def _session(self):
+        if self._asf_session is None:
+            from ..download import make_session
+
+            self._asf_session = make_session(self.cfg.earthdata_token)
+        return self._asf_session
+
+    def _read(self, p: Product) -> Backscatter:
+        cfg = self.cfg
+        if p.local_path is not None:
+            return read_gcov(p.local_path, self.aoi, cfg.resolution_m, cfg.frequency, name=p.name)
+        from ..remote import open_remote
+
+        with open_remote(p.url, self._session()) as f:
+            return read_gcov(f, self.aoi, cfg.resolution_m, cfg.frequency, name=p.name)
+
+    def load(self) -> None:
+        from ..remote import AccessError
+
+        r, cfg = self.result, self.cfg
+        if any(p.local_path is None for p in r.products):
+            self.emit("load", f"Reading {len(r.products)} NISAR images directly from ASF, only the part over your area",
+                      [Note("load", INFO, "Each GCOV file is several GB; only the few tens of MB over your area are "
+                                          "transferred, then averaged to "
+                                          f"{cfg.resolution_m:.0f} m cells (this also removes radar speckle).")])
+        scenes, skipped = [], []
+        for k, p in enumerate(r.products):
+            self.on_event(StageEvent("load", f"{k + 1}/{len(r.products)}: NISAR {p.date1}", progress=k / len(r.products)))
+            try:
+                scenes.append(self._read(p))
+            except AccessError:
+                raise
+            except (ValueError, KeyError, OSError, RuntimeError) as e:
+                skipped.append(Note("load", WARN, f"Could not use NISAR {p.date1} ({p.name}): {e}"))
+        if not scenes:
+            raise NoGCOVError("None of the NISAR images could be read. " + " ".join(n.text for n in skipped[:2]))
+        scenes.sort(key=lambda s: (s.date, str(s.frame)))
+        from dataclasses import replace
+
+        from .reference import Grid
+
+        grid = Grid.around(self.aoi, str(scenes[0].hv.rio.crs), cfg.resolution_m)
+        by_date: dict = {}
+        for s in scenes:
+            by_date.setdefault(s.date, []).append(s)
+        hv, hh, merged = [], [], []
+        for d, group in by_date.items():
+            a = np.full(grid.shape, np.nan, "float32")
+            b = np.full(grid.shape, np.nan, "float32")
+            for s in group:  # frames of one pass: fill the gaps of the first from the next
+                a = np.where(np.isnan(a), self._on_grid(s.hv, grid), a)
+                if s.hh is not None:
+                    b = np.where(np.isnan(b), self._on_grid(s.hh, grid), b)
+            hv.append(a)
+            hh.append(b)
+            merged.append(group[0] if len(group) == 1 else replace(
+                group[0], name=" + ".join(s.name for s in group), frame="+".join(str(s.frame) for s in group),
+                valid_fraction=float(np.isfinite(a).mean()), notes=[n for s in group for n in s.notes]))
+        scenes = merged
+        r.scenes, r.grid = scenes, grid
+        r.hv_db = to_db(np.stack(hv)).astype("float32")
+        r.hh_db = to_db(np.stack(hh)).astype("float32") if any(s.hh is not None for s in scenes) else None
+        notes = skipped + [n for s in scenes for n in s.notes]
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            med = float(np.nanmedian(r.hv_db))
+        notes.append(Note("load", INFO, f"Read {len(scenes)} images from {scenes[0].date} to {scenes[-1].date}; median "
+                                        f"HV backscatter over the area {med:.1f} dB (radiometrically terrain-"
+                                        "corrected gamma-naught)."))
+        self.emit("load", f"Read {len(scenes)} NISAR images", notes, progress=1.0)
+
+    @staticmethod
+    def _on_grid(da, grid) -> np.ndarray:
+        if str(da.rio.crs) == grid.crs:
+            out = da.reindex(x=grid.x, y=grid.y, method="nearest", tolerance=grid.res / 4)
+        else:
+            out = da.rio.reproject_match(grid.da(np.zeros(grid.shape, "float32"), "t"), resampling=5)  # average
+        return np.asarray(out.values, dtype="float32")
+
+
+
+def to_db(lin):
+    lin = np.asarray(lin, dtype="float64")
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(lin > 0, 10 * np.log10(lin), np.nan)
