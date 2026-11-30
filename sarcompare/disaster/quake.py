@@ -123,16 +123,48 @@ def area_around(ev: QuakeEvent, half_km: float | None = None, max_half_km: float
     return [round(ev.lon - dlon, 4), round(ev.lat - dlat, 4), round(ev.lon + dlon, 4), round(ev.lat + dlat, 4)]
 
 
-def choose_pairs(products: list[Product], event_day: date) -> tuple[Product | None, Product | None]:
-    """(pair across the event, pair before it on the same track): the across pair with the shortest gap (then the
-    one ending soonest after the event); the before pair with the shortest gap ending last before the event."""
+def _coverage(products: list[Product]) -> float | None:
+    """Share of the area inside the products' footprints (None when the footprints are unknown)."""
+    parts = [p.extra["cover"] for p in products if "cover" in (p.extra or {})]
+    if not parts:
+        return None
+    from shapely.ops import unary_union
+
+    return float(unary_union(parts).area / next(p.extra["aoi_area"] for p in products if "cover" in p.extra))
+
+
+def pair_groups(products: list[Product], event_day: date) -> list[tuple[list[Product], list[Product], float | None]]:
+    """Candidate interferograms across the event, best first: (frames of one pass and pair of dates, frames of the
+    pair before the event on the same pass, share of the area their footprints cover). Ranked by that share, then
+    by the shortest gap, then by ending soonest after the event."""
     across = [p for p in products if p.date1 and p.date2 and p.date1 < event_day < p.date2]
-    if not across:
+    groups: dict = {}
+    for p in across:
+        groups.setdefault((p.geometry_key, p.date1, p.date2), []).append(p)
+
+    def rank(item):
+        _, ps = item
+        c = _coverage(ps)
+        return (-(c if c is not None else 0.0), ps[0].span_days, ps[0].date2)
+
+    out = []
+    for (gk, _, _), ps in sorted(groups.items(), key=rank):
+        before = [p for p in products if p.geometry_key == gk and p.date2 and p.date2 < event_day]
+        pre: list[Product] = []
+        if before:
+            best = min(before, key=lambda p: (p.span_days, -p.date2.toordinal()))
+            pre = [p for p in before if (p.date1, p.date2) == (best.date1, best.date2)]
+        out.append((ps, pre, _coverage(ps)))
+    return out
+
+
+def choose_pairs(products: list[Product], event_day: date) -> tuple[Product | None, Product | None]:
+    """(best pair across the event, the pair before it on the same pass), see ``pair_groups``."""
+    groups = pair_groups(products, event_day)
+    if not groups:
         return None, None
-    co = min(across, key=lambda p: (p.span_days, p.date2))
-    same = [p for p in products if p.geometry_key == co.geometry_key and p.date2 and p.date2 < event_day]
-    pre = min(same, key=lambda p: (p.span_days, -p.date2.toordinal())) if same else None
-    return co, pre
+    co, pre, _ = groups[0]
+    return co[0], (pre[0] if pre else None)
 
 
 @dataclass
@@ -311,8 +343,8 @@ class QuakePipeline:
             self.emit("deformation", "Interferograms could not be searched",
                       [Note("deformation", WARN, f"NISAR interferogram search failed ({str(e)[:160]}).")])
             return
-        co, pre = choose_pairs(products, ev.date)
-        if co is None:
+        groups = pair_groups(products, ev.date)
+        if not groups:
             self.emit("deformation", "No interferogram spans the earthquake yet",
                       [Note("deformation", INFO, f"No NISAR interferogram (GUNW) with one image before and one after "
                                                  f"{ev.date} was found over the area ({len(products)} pair(s) searched). "
@@ -321,20 +353,40 @@ class QuakePipeline:
             return
         from ..remote import AccessError
 
-        try:
-            ifg = self._read_gunw(co)
-        except AccessError:
-            raise
-        except (OSError, ValueError, KeyError) as e:
+        best, tried, failed = None, 0, []
+        for co_ps, pre_ps, _ in groups[:3]:  # the best-covering pass first; stop once one covers enough
+            ifgs = []
+            for prod in co_ps:
+                try:
+                    ifgs.append(self._read_gunw(prod))
+                except AccessError:
+                    raise
+                except (OSError, ValueError, KeyError) as e:
+                    failed.append(f"{prod.name}: {str(e)[:120]}")
+            if not ifgs:
+                continue
+            tried += 1
+            if r.grid is None:
+                r.grid = R.Grid.around(self.aoi, str(ifgs[0].los.rio.crs), cfg.resolution_m)
+            los = np.full(r.grid.shape, np.nan, "float32")
+            coh = np.full(r.grid.shape, np.nan, "float32")
+            for ifg in ifgs:  # frames of one pass: fill the gaps of the first from the next
+                los = np.where(np.isnan(los), _on_grid(ifg.los, r.grid), los)
+                coh = np.where(np.isnan(coh), _on_grid(ifg.coherence, r.grid), coh)
+            share = float(np.isfinite(los).mean())
+            if best is None or share > best[0]:
+                best = (share, ifgs, los, coh, co_ps, pre_ps)
+            if share >= 0.3:
+                break
+        if best is None:
             self.emit("deformation", "The interferogram could not be read",
-                      [Note("deformation", WARN, f"Could not read {co.name}: {e}")])
+                      [Note("deformation", WARN, "Could not read the interferograms: " + "; ".join(failed[:2]))])
             return
-        if r.grid is None:
-            r.grid = R.Grid.around(self.aoi, str(ifg.los.rio.crs), cfg.resolution_m)
-        los = _on_grid(ifg.los, r.grid)
-        r.coh_co = _on_grid(ifg.coherence, r.grid)
-        r.co_pair = {"name": co.name, "date1": str(ifg.date1), "date2": str(ifg.date2),
-                     "direction": ifg.flight_direction, "incidence_deg": ifg.incidence_deg}
+        _, ifgs, los, r.coh_co, co_ps, pre = best
+        ifg = ifgs[0]
+        r.co_pair = {"name": " + ".join(p.name for p in co_ps), "date1": str(ifg.date1), "date2": str(ifg.date2),
+                     "direction": ifg.flight_direction, "incidence_deg": ifg.incidence_deg, "frames": len(ifgs),
+                     "passes_tried": tried}
         # movement relative to the far field: cells in the outer part of the area with good coherence
         X, Y = np.meshgrid(r.grid.x, r.grid.y)
         ex, ey = r.epicentre_xy()
@@ -357,17 +409,24 @@ class QuakePipeline:
                       f"ground moved up to {st['los_toward_cm']:.1f} cm toward the satellite and "
                       f"{-st['los_away_cm']:.1f} cm away from it, relative to the edges of the area; "
                       f"{st['moved_5cm_km2']:,.1f} km² moved 5 cm or more.")]
+        if st["gunw_valid_share"] < 0.3:
+            notes.append(Note("deformation", WARN, f"The best interferogram covers only {st['gunw_valid_share']:.0%} of "
+                                                   f"the area ({tried} pass(es) tried): the ground movement shown may "
+                                                   "miss the fault. Wait for more passes, or move the area."))
         notes.append(Note("deformation", INFO, f"The interferogram covers {st['gunw_valid_share']:.0%} of the area"
                                                + (f" in {st['gunw_pieces']} separately unwrapped piece(s), the largest "
                                                   f"{st['gunw_main_piece_share']:.0%} of it; values in different pieces "
                                                   "can differ by whole cycles (about 12 cm), so compare within a piece"
                                                   if st.get("gunw_pieces") and st["gunw_pieces"] > 1 else "") + "."))
         notes.extend(n for n in ifg.notes if n.level == WARN)
-        if pre is not None:
+        if pre:
             try:
-                ip = self._read_gunw(pre)
-                r.coh_pre = _on_grid(ip.coherence, r.grid)
-                r.pre_pair = {"name": pre.name, "date1": str(ip.date1), "date2": str(ip.date2)}
+                coh = np.full(r.grid.shape, np.nan, "float32")
+                for prod in pre:
+                    ip = self._read_gunw(prod)
+                    coh = np.where(np.isnan(coh), _on_grid(ip.coherence, r.grid), coh)
+                r.coh_pre = coh
+                r.pre_pair = {"name": " + ".join(p.name for p in pre), "date1": str(ip.date1), "date2": str(ip.date2)}
             except (OSError, ValueError, KeyError) as e:
                 notes.append(Note("deformation", INFO, f"The pair before the earthquake could not be read ({e}); "
                                                        "coherence change is skipped."))

@@ -252,3 +252,28 @@ def test_rupture_pieces_keep_their_offset(tmp_path):
     step_kept = np.nanmedian(kept[: rows // 3]) - np.nanmedian(kept[-rows // 3:])
     step_aligned = np.nanmedian(aligned[: rows // 3]) - np.nanmedian(aligned[-rows // 3:])
     assert abs(step_kept) > 0.3 and abs(step_aligned) < 0.15
+
+
+def test_pairs_ranked_by_coverage_and_frames_joined():
+    """Tibet, October 2026: the shortest pair covered 1% of the area; coverage comes first."""
+    from shapely.geometry import box
+
+    from sarcompare.disaster.quake import pair_groups
+
+    aoi_area = box(0, 0, 10, 10).area
+
+    def p(d1, d2, track, frame, cover):
+        return Product("NISAR", "GUNW", f"{track}_{frame}_{d1}", date1=d1, date2=d2, flight_direction="ASCENDING",
+                       track=track, frame=frame, extra={"cover": cover, "aoi_area": aoi_area})
+
+    ev = date(2026, 10, 22)
+    a, b, c = date(2026, 10, 14), date(2026, 10, 26), date(2026, 11, 7)
+    prods = [p(a, b, 40, 18, box(0, 0, 10, 0.1)),  # shortest, but a sliver
+             p(date(2026, 10, 2), c, 91, 72, box(0, 0, 10, 6)), p(date(2026, 10, 2), c, 91, 73, box(0, 6, 10, 10)),
+             p(date(2026, 9, 20), date(2026, 10, 2), 91, 72, box(0, 0, 10, 6)),
+             p(date(2026, 9, 20), date(2026, 10, 2), 91, 73, box(0, 6, 10, 10))]
+    groups = pair_groups(prods, ev)
+    co, pre, cov = groups[0]
+    assert [x.frame for x in co] == [72, 73] and cov == pytest.approx(1.0)
+    assert [x.frame for x in pre] == [72, 73] and pre[0].date2 == date(2026, 10, 2)
+    assert groups[1][0][0].track == 40 and groups[1][2] == pytest.approx(0.01)
