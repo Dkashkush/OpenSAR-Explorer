@@ -388,7 +388,12 @@ class GCOVStages:
             hh.append(b)
             merged.append(group[0] if len(group) == 1 else replace(
                 group[0], name=" + ".join(s.name for s in group), frame="+".join(str(s.frame) for s in group),
-                valid_fraction=float(np.isfinite(a).mean()), notes=[n for s in group for n in s.notes]))
+                valid_fraction=float(np.isfinite(a).mean()),
+                # each frame alone covers only part of the area; judge the joined image instead
+                notes=[n for s in group for n in s.notes if "valid backscatter in this image" not in n.text]
+                + ([Note("load", WARN, f"NISAR {d}: only {np.isfinite(a).mean():.0%} of the area has valid backscatter "
+                                       "in this image, with its frames joined (edge of the swath, or gaps).")]
+                   if np.isfinite(a).mean() < 0.5 else [])))
         scenes = merged
         r.scenes, r.grid = scenes, grid
         r.hv_db = to_db(np.stack(hv)).astype("float32")
