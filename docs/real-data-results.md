@@ -271,11 +271,22 @@ of the area with valid data, so the ascending run is the one reported.
 The largest earthquake in and around India in the USGS catalogue since mid-June 2026 (us6000u43g, 192 km ENE of
 Nagqu, 18 km deep), at 4,100-5,757 m.
 
-First runs (being repeated with the coverage fix): the interferogram the app picked (track 40 A, Oct 14 → 26,
-the shortest pair across the event) covered only 1 % of the area, so the ground shift it showed (±4-5 cm) misses
-the fault. The backscatter damage check found 1.4 % of built-up land changed, no more than the 1.5 % that changes
-between images with no event in between, so no damage was reported. After the landslide fix, 563 small possible
-scars (1,503 ha, 2.3× the no-event rate) remain, all above 3,000 m in late autumn and labelled "possible (snow?)".
+| | |
+|---|---|
+| Interferogram across the earthquake | NISAR GUNW, track 91 D, **Oct 18 → Oct 30** (12 days), 96 % of the area, coherence 0.64 |
+| Ground shift (line of sight, relative to the outer part of the area) | **up to 47 cm toward and 51 cm away from the satellite** |
+| Area that moved 5 cm or more | 2,653 km² (of about 3,600 km²) |
+| Possible damage, backscatter | none: 1.4 % of built-up land changed, the same as the 1.5 % that changes with no event in between |
+| Possible damage, coherence | 5.9 ha of built-up land (0.8 km² in the area) lost 0.3 or more coherence |
+| Possible landslides | 563 small scars (1,503 ha, 2.3× the no-event rate), all above 3,000 m in late autumn: labelled "possible (snow?)" |
+| People | HRSL has no tile over this area, so people are not counted |
+
+This run is what fixed three things. The first runs picked the shortest pair across the event (track 40 A,
+Oct 14 → 26), which covered only 1 % of the area; pairs are now ranked by how much of the area they cover. The
+first run also lined the unwrapped pieces up within half a cycle (the right choice for slow subsidence), which
+folded the earthquake's tens of centimetres into ±5 cm; across a rupture the pieces are now kept as unwrapped.
+And frozen ground and snow lowered HV across the whole plateau by 3.1 dB (74 % of flat land "dropped"), which the
+first landslide rule took for 3,216 scars; drops are now measured against the change around each slope.
 
 ## What changed in the app because of these tests
 
