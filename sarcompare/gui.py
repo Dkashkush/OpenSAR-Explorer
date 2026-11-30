@@ -88,9 +88,9 @@ MODULES = {
     "Forests & Biomass": ("forest", "🌳", "Module 2 · Forests & Biomass", "How much wood, and where is it lost?",
                           "NISAR's L-band radar sees into the canopy: map forest biomass and find where forest is "
                           "being cleared, checked against ESA and Global Forest Change maps."),
-    "Disasters": ("disaster", "🌊", "Module 3 · Disasters", "Where is the land under water?",
-                  "Radar sees through monsoon clouds and at night: map floods image by image, how long the water "
-                  "stayed, and the people, fields and homes affected. Landslides and earthquakes are next."),
+    "Disasters": ("disaster", "🌊", "Module 3 · Disasters", "Floods, landslides and earthquakes",
+                  "Radar sees through monsoon clouds and at night: land under water and who lives there, fresh "
+                  "landslide scars on the slopes, and how far the ground moved in an earthquake."),
     "Learn": ("neutral", "📘", "Learn", "How satellite radar works",
               "InSAR, backscatter, biomass and how to read every map in this app, in a few minutes."),
     "Help & FAQ": ("neutral", "💬", "Help & FAQ", "Answers and first steps",
@@ -119,7 +119,8 @@ def footer():
         '<a href="https://asf.alaska.edu" target="_blank">Alaska Satellite Facility</a>; GNSS from the '
         '<a href="https://geodesy.unr.edu" target="_blank">Nevada Geodetic Laboratory</a>; forest maps from ESA '
         "WorldCover and ESA CCI Biomass, and Hansen/UMD/Google/USGS/NASA (CC BY 4.0); water history from JRC "
-        "Global Surface Water (Copernicus) and population from HRSL (Meta and CIESIN, CC BY 4.0); base maps © "
+        "Global Surface Water (Copernicus) and population from HRSL (Meta and CIESIN, CC BY 4.0); elevation "
+        "from the Copernicus DEM (ESA); earthquakes from the USGS catalogue; base maps © "
         "OpenStreetMap contributors and Esri.</p></div>"
         "<div><h5>About</h5><ul>"
         f'<li><a href="{REPO}/blob/HEAD/TERMS.md" target="_blank">Terms of use</a></li>'

@@ -19,11 +19,12 @@ OpenSAR Explorer is built as a set of modules. Three are available now:
 > Hansen et al. Built with Indian forests in mind (examples: Hasdeo Arand, Mizoram, Western Ghats, Assam,
 > Great Nicobar, Sundarbans). See [Forests & Biomass](#forests--biomass-module).
 
-> **Disasters module (floods first).** Maps flooded land on every NISAR image (radar sees through monsoon
-> clouds and at night), how long it stayed under water, possible water under trees and tall crops (which only
+> **Disasters module: floods, landslides, earthquakes.** Maps flooded land on every NISAR image (radar sees
+> through monsoon clouds and at night), how long it stayed under water, possible water under trees (which only
 > L-band radar sees), and the people, cropland and built-up land affected, checked against the 40-year JRC Global
-> Surface Water record. Examples: Morigaon and Majuli (Assam), the Kosi and Darbhanga (Bihar), Kuttanad (Kerala).
-> See [Disasters](#disasters-module-floods). Landslides and earthquake damage are next.
+> Surface Water record. Finds fresh landslide scars on vegetated slopes after heavy rain, with a no-event check
+> that measures its own false alarms. For an earthquake from the USGS catalogue: how far the ground moved (NISAR
+> interferograms), possible damage in towns, and triggered landslides. See [Disasters](#disasters-module).
 
 More modules can be added on the same foundation (see the [Roadmap](#roadmap)).
 
@@ -379,18 +380,23 @@ On GitHub: Actions → **Forest test** runs it on real data for six Indian fores
 secret). Biomass estimates are research estimates (typically 20-50 % error per hectare, larger near saturation);
 confirm a new clearing on optical images or in the field before acting on it.
 
-## Disasters module (floods)
+## Disasters module
+
+### Floods
 
 1. **Search** ASF for NISAR L2 GCOV images on one track, joining consecutive frames of a pass when the area
    crosses a frame boundary, and keep up to 14 dates spread over the period.
 2. **Read** HH (and HV) over the area only and average to 40 m cells (radar speckle about 0.5 dB).
-3. **Learn the water level for each image**: calm water is the darkest surface in HH. Known water = places the
-   JRC Global Surface Water record (1984-2021) shows as almost always wet (the level is lowered for braided rivers
-   whose channels move); dry land = places it never saw wet. The level is chosen on 70 % of the area (2 km blocks)
-   and checked on the other 30 %; wind-roughened water is handled per image, within limits.
+3. **Learn the water level**: calm water is the darkest surface in HH. Known water = places the JRC Global
+   Surface Water record (1984-2021) shows as almost always wet (the level is lowered for braided rivers whose
+   channels move); dry land = places it never saw wet. The level is chosen on 70 % of the area (2 km blocks),
+   checked on the other 30 %, kept low enough that at most 3 % of dry land falls under it, and learned from the
+   drier half of the images (on a flood day, "never-wet" land may really be under water). Each image moves it by
+   at most 1 dB, following its known water (wind roughens water).
 4. **Floods** = water not there on the driest image of the period and not permanent water. Isolated cells and
    one-cell slivers at water edges (speckle) are removed. **Flooded vegetation** = HH at least 3 dB brighter than its
-   dry level on trees, crops or wetland (L-band double bounce), reported as possible.
+   dry level, and at least 2 dB more than HV (double bounce, not crop growth), in forest, wetland or mangrove within
+   1 km of open water, reported as possible. Cropland is left out: rice paddies are flooded on purpose.
 5. **Impacts**: flooded area per image, how long each place stayed under water, people (HRSL), cropland and built-up
    land (ESA WorldCover); flood zones with dates, days, people and whether the place usually floods.
 6. **Outputs**: HTML report, GeoTIFFs (flood extent, days flooded, water on the worst day), CSV per image and per
@@ -403,6 +409,46 @@ sarcompare flood --bbox 92.10 26.10 92.50 26.40 --name morigaon --start 2026-06-
 
 On GitHub: Actions → **Flood test**. Each image is a snapshot when NISAR passed, not a warning system: follow IMD,
 CWC and your state disaster management authority.
+
+### Landslides
+
+1. **Images**: the NISAR GCOV images just before a heavy-rain day and just after it (or, for a whole monsoon, the
+   first images of June and the last of the period), on one track; the median of each side removes speckle.
+2. **Slopes**: Copernicus DEM GLO-30, slopes steeper than 15°, vegetated before (ESA WorldCover and an HV level
+   vegetation has).
+3. **Scars**: cells whose HV (mostly the vegetation) fell by at least 3 dB, more than their normal ups and downs
+   between images (t score ≥ 2), in patches of at least 1 ha.
+4. **No-event check**: the same rule between images on the same side of the event, where no new landslide can
+   appear, gives the false-alarm rate; the result is reported as signal vs noise. Drops on flat ground (harvest,
+   clearing, flooding) are reported too.
+5. **Outputs**: scars with area, slope, height, HV drop and people living within 250 m (HRSL); GeoTIFFs, GeoJSON,
+   report.
+
+```bash
+sarcompare landslide --demo
+sarcompare landslide --bbox 76.08 11.43 76.22 11.53 --name wayanad --event-date 2026-08-01
+sarcompare landslide --bbox 76.08 11.43 76.22 11.53 --name wayanad --event-date 2026-07-01 --after-days 170 --season
+```
+
+### Earthquakes
+
+1. **The event** from the USGS catalogue (or typed in); the area is about one rupture length around the
+   epicentre (Wells & Coppersmith 1994).
+2. **Ground movement**: the NISAR GUNW interferogram spanning the earthquake with the shortest gap, shown as
+   line-of-sight shift in cm relative to the outer part of the area.
+3. **Possible damage** (a damage proxy, not a survey): built-up cells whose HH changed by 3 dB or more across the
+   earthquake (with the same no-event check), and, with an interferogram before the event, coherence loss of 0.3
+   or more where the town was stable.
+4. **Triggered landslides**: the landslide tool with the earthquake as the trigger.
+
+```bash
+sarcompare quake --demo
+sarcompare quake --since 2026-06-15 --min-magnitude 5        # the largest in and around India since then
+sarcompare quake --lat 30.73 --lon 79.07 --date 2026-09-10 --magnitude 5.8
+```
+
+On GitHub: Actions → **Landslide test** and **Earthquake test**. Not warning systems: follow IMD, GSI, NCS, NDMA and
+your state disaster management authority.
 
 ## Project layout
 
@@ -427,8 +473,9 @@ sarcompare/
   biomass/        Forests & Biomass module: GCOV reader, forest reference data, biomass model, forest loss,
                   figures, report, web map, synthetic forest demo
   gui_forest.py   the app's Forests & Biomass page
-  disaster/       Disasters module (floods): JRC water record and HRSL population readers, water and flood detection,
-                  impacts, figures, report, web map, synthetic floodplain demo
+  disaster/       Disasters module: floods (JRC water record, HRSL population, water and flood detection), landslides
+                  (Copernicus DEM slopes, scar detection, no-event check), earthquakes (USGS catalogue, GUNW ground
+                  shift, damage proxy); figures, reports, web maps, synthetic demos
   gui_disaster.py the app's Disasters page
   gui_home.py, ui_style.py   Home page and the app's look
 app.py            alternative GUI entry point (streamlit run app.py)
@@ -445,7 +492,6 @@ built**:
 
 | Possible module | What it would show | Data |
 |---|---|---|
-| Landslides & earthquake damage (Disasters, next) | Slopes that failed, ground shifted, damaged buildings | NISAR GCOV and GUNW coherence |
 | Soil moisture | Wet and dry ground over seasons | NISAR soil-moisture products |
 | Glaciers & fast landslides | Movement too fast for interferometry | NISAR pixel offsets (GOFF) |
 | More satellites | The same comparisons with other radars | e.g. ALOS-4, Sentinel-1C/D |
