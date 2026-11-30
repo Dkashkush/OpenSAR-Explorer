@@ -94,6 +94,9 @@ jobs:
               for k, label, nd in (("los_toward_cm", "Largest shift toward the satellite (cm)", 1),
                                    ("los_away_cm", "Largest shift away (cm)", 1), ("moved_5cm_km2", "Moved ≥ 5 cm (km²)", 1),
                                    ("pair_days", "Interferogram gap (days)", 0), ("coherence_median", "Coherence (median)", 2),
+                                   ("gunw_valid_share", "Area covered by the interferogram", 2),
+                                   ("gunw_pieces", "Separately unwrapped pieces", 0),
+                                   ("gunw_main_piece_share", "Largest piece's share", 2),
                                    ("built_km2", "Built-up land (km²)", 2), ("damage_ha", "Possible damage (ha)", 1),
                                    ("damage_backscatter_share", "Built-up share changed (backscatter)", 4),
                                    ("damage_no_event_share", "Same, no event in between", 4),
@@ -104,7 +107,8 @@ jobs:
               if ls:
                   s2 = ls["stats"]
                   out.append(f"| Possible landslides | {s2.get('n_scars')} ({f(s2.get('scar_ha'))} ha; signal/noise "
-                             f"{f(s2.get('signal_ratio'))}) |")
+                             f"{f(s2.get('signal_ratio'))}; regional change {f(s2.get('regional_change_db'))} dB; "
+                             f"reliable: {s2.get('reliable')}) |")
               out.append("\n### Notes\n")
               icon = {"good": "✅", "warn": "⚠️"}
               for n in m["notes"]:

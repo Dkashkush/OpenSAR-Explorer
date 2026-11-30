@@ -132,8 +132,11 @@ def _incidence(h5: h5py.File, paths: list[str], aoi_xy: tuple[float, float]) -> 
 
 
 def read_nisar_gunw(path, aoi: AOI, polarization: str | None = None, apply_ionosphere: bool = False,
-                    sign: float | None = None, name: str | None = None) -> Interferogram:
-    """``path`` may be a local path or an open file-like object (e.g. a remote file, see sarcompare.remote)."""
+                    sign: float | None = None, name: str | None = None, align_pieces: bool = True) -> Interferogram:
+    """``path`` may be a local path or an open file-like object (e.g. a remote file, see sarcompare.remote).
+
+    ``align_pieces``: shift separately unwrapped pieces by whole cycles to match the largest one (right for slow
+    motion; wrong across an earthquake rupture, where the two sides really moved by more than half a cycle)."""
     fname = source_name(path, name)
     notes: list[Note] = []
     with h5py.File(path, "r") as h5:
@@ -182,9 +185,13 @@ def read_nisar_gunw(path, aoi: AOI, polarization: str | None = None, apply_ionos
                     phase = phase - iono
                     spread_after = float(np.nanstd(phase) * to_mm)
         pieces = None
-        if cc_path in h5:
+        if cc_path in h5 and align_pieces:
             # separately unwrapped pieces can be off by whole cycles (2π); line them up with the largest piece
             phase, pieces = fix_components(phase, cc, 2 * np.pi)
+        elif cc_path in h5:
+            ids, counts = np.unique(cc[np.isfinite(phase) & (cc > 0)], return_counts=True)
+            pieces = {"pieces": int(ids.size), "shifted": 0, "dropped_fraction": 0.0,
+                      "main_fraction": float(counts.max() / counts.sum()) if counts.size else 1.0}
 
         freq_paths = [p for p in _named(paths, "centerFrequency") if "frequencyA" in p] or _named(paths, "centerFrequency")
         wavelength = WAVELENGTH_NISAR_L

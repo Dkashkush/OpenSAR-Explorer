@@ -294,11 +294,12 @@ class QuakePipeline:
         from ..readers.nisar import read_nisar_gunw
 
         if p.local_path is not None:
-            return read_nisar_gunw(p.local_path, self.aoi, name=p.name)
+            return read_nisar_gunw(p.local_path, self.aoi, name=p.name, align_pieces=False)
         from ..remote import open_remote
 
+        # pieces are kept as unwrapped: across a rupture the two sides really moved by more than half a cycle
         with open_remote(p.url, self.ls._session()) as f:
-            return read_nisar_gunw(f, self.aoi, name=p.name)
+            return read_nisar_gunw(f, self.aoi, name=p.name, align_pieces=False)
 
     def deformation(self) -> None:
         r, cfg, ev = self.result, self.cfg, self.cfg.event
@@ -346,14 +347,21 @@ class QuakePipeline:
         ha = r.grid.cell_ha
         moved = np.isfinite(cm) & (np.abs(cm) >= 5)
         st = r.stats
-        st.update(los_toward_cm=float(np.nanmax(cm)), los_away_cm=float(np.nanmin(cm)),
+        pieces = (ifg.extras or {}).get("pieces") or {}
+        st.update(los_toward_cm=float(np.nanpercentile(cm, 99.9)), los_away_cm=float(np.nanpercentile(cm, 0.1)),
                   moved_5cm_km2=float(moved.sum() * ha / 100), pair_days=(ifg.date2 - ifg.date1).days,
-                  coherence_median=float(np.nanmedian(r.coh_co)))
+                  coherence_median=float(np.nanmedian(r.coh_co)), gunw_valid_share=float(np.isfinite(cm).mean()),
+                  gunw_pieces=pieces.get("pieces"), gunw_main_piece_share=pieces.get("main_fraction"))
         notes = [Note("deformation", WARN if moved.any() else INFO,
                       f"Interferogram {ifg.date1} → {ifg.date2} ({st['pair_days']} days, spanning the earthquake): the "
                       f"ground moved up to {st['los_toward_cm']:.1f} cm toward the satellite and "
                       f"{-st['los_away_cm']:.1f} cm away from it, relative to the edges of the area; "
                       f"{st['moved_5cm_km2']:,.1f} km² moved 5 cm or more.")]
+        notes.append(Note("deformation", INFO, f"The interferogram covers {st['gunw_valid_share']:.0%} of the area"
+                                               + (f" in {st['gunw_pieces']} separately unwrapped piece(s), the largest "
+                                                  f"{st['gunw_main_piece_share']:.0%} of it; values in different pieces "
+                                                  "can differ by whole cycles (about 12 cm), so compare within a piece"
+                                                  if st.get("gunw_pieces") and st["gunw_pieces"] > 1 else "") + "."))
         notes.extend(n for n in ifg.notes if n.level == WARN)
         if pre is not None:
             try:
@@ -405,13 +413,19 @@ class QuakePipeline:
             st["damage_backscatter_ha"] = float(bs.sum() * ha)
             st["damage_backscatter_share"] = float(bs.sum() / max(int(town.sum()), 1))
             st["damage_no_event_share"] = float(np.mean(fa)) if fa else None
-            flags |= bs
+            ordinary = fa and st["damage_backscatter_share"] <= 2 * st["damage_no_event_share"]
             extra = (f" Between images with no event in between, {st['damage_no_event_share']:.1%} of built-up land "
                      "changes as much." if fa else "")
-            notes.append(Note("damage", WARN if bs.any() else GOOD,
-                              f"Backscatter: {st['damage_backscatter_ha']:,.1f} ha of built-up land "
-                              f"({st['damage_backscatter_share']:.1%}) changed by {cfg.damage_db:g} dB or more in HH "
-                              f"across the earthquake.{extra}"))
+            if ordinary:  # no more than the towns change anyway: not counted as damage
+                notes.append(Note("damage", GOOD, f"Backscatter: {st['damage_backscatter_share']:.1%} of built-up land "
+                                                  f"changed by {cfg.damage_db:g} dB or more in HH across the earthquake, "
+                                                  f"no more than usual.{extra} No sign of damage from backscatter."))
+            else:
+                flags |= bs
+                notes.append(Note("damage", WARN if bs.any() else GOOD,
+                                  f"Backscatter: {st['damage_backscatter_ha']:,.1f} ha of built-up land "
+                                  f"({st['damage_backscatter_share']:.1%}) changed by {cfg.damage_db:g} dB or more in "
+                                  f"HH across the earthquake.{extra}"))
         if r.coh_co is not None and r.coh_pre is not None:
             drop = r.coh_pre - r.coh_co
             ch = town & np.isfinite(drop) & (drop >= cfg.coherence_drop) & (r.coh_pre >= 0.5)

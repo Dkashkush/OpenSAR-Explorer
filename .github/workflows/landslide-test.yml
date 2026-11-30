@@ -109,7 +109,8 @@ jobs:
                          f"{', '.join(i['date'] for i in imgs if i['side'] == 'before')}; after: "
                          f"{', '.join(i['date'] for i in imgs if i['side'] == 'after')}\n")
               out.append("| | |\n|---|---|")
-              for k, label, nd in (("eligible_km2", "Vegetated steep slopes checked (km²)", 1),
+              for k, label, nd in (("regional_change_db", "Area-wide HV change (dB, removed)", 1),
+                                   ("eligible_km2", "Vegetated steep slopes checked (km²)", 1),
                                    ("n_scars", "Possible scars", 0), ("n_clear", "of which clear", 0),
                                    ("scar_ha", "Scar area (ha)", 1), ("scar_share", "Share of slopes flagged", 4),
                                    ("no_event_share", "No-event false-alarm share", 4),
@@ -117,6 +118,7 @@ jobs:
                                    ("signal_ratio", "Signal / noise", 1), ("flat_share", "Flat-ground change share", 4),
                                    ("people_near", "People within 250 m", 0)):
                   out.append(f"| {label} | {f(st.get(k), nd)} |")
+              out.append(f"| Reliable (low no-event and flat-ground change) | {st.get('reliable')} |")
               if m["scars"]:
                   out.append("\n### Largest scars (top 15)\n")
                   out.append("| # | label | ha | lat | lon | slope ° | height m | HV drop dB | people 250 m |")

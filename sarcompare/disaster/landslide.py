@@ -47,6 +47,7 @@ __all__ = ["LandslideConfig", "LandslidePipeline", "LandslideResult", "NoGCOVErr
            "split_dates", "summary"]
 
 VEGETATION_HV_DB = -20.0  # bare soil and rock are darker than this in L-band HV
+SNOW_ELEVATION_M = 3000  # above this, autumn and winter snow can mimic a scar
 
 
 @dataclass
@@ -193,12 +194,38 @@ def _side(cube: np.ndarray, idx: list[int]):
             np.isfinite(sub).sum(axis=0)
 
 
+def background(change: np.ndarray, mask: np.ndarray, block: int) -> np.ndarray:
+    """The typical change around each cell: the median over ``mask`` cells in blocks of ``block`` cells, smoothed
+    over the neighbouring blocks and brought back to the grid. Change shared by a whole area (snow, frozen or wet
+    ground, crops greening or drying) is in it; a landslide, a few hectares in a block, is not."""
+    from scipy import ndimage
+
+    ny, nx = change.shape
+    b = max(2, int(block))
+    by, bx = -(-ny // b), -(-nx // b)
+    v = np.full((by * b, bx * b), np.nan, dtype="float64")
+    v[:ny, :nx] = np.where(mask, change, np.nan)
+    v = v.reshape(by, b, bx, b).transpose(0, 2, 1, 3).reshape(by, bx, b * b)
+    enough = np.isfinite(v).sum(axis=2) >= 0.15 * b * b
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        med = np.where(enough, np.nanmedian(v, axis=2), np.nan)
+        fill = float(np.nanmedian(med)) if np.isfinite(med).any() else 0.0
+    med = ndimage.uniform_filter(np.where(np.isfinite(med), med, fill), size=3, mode="nearest")
+    up = ndimage.zoom(med, b, order=1, mode="nearest")[:ny, :nx]
+    return np.pad(up, ((0, ny - up.shape[0]), (0, nx - up.shape[1])), mode="edge")
+
+
 def scar_cells(hv_db: np.ndarray, first: list[int], second: list[int], eligible: np.ndarray, drop_db: float = 3.0,
-               z_min: float = 2.0) -> tuple[np.ndarray, np.ndarray]:
-    """(cells whose HV fell enough from the ``first`` images to the ``second``, the fall in dB)."""
+               z_min: float = 2.0, around: tuple[np.ndarray, int] | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """(cells whose HV fell enough from the ``first`` images to the ``second``, the fall in dB). With ``around``
+    (mask, block size in cells), the fall is measured against the typical change of the surrounding mask cells
+    (see ``background``)."""
     m1, v1, n1 = _side(hv_db, first)
     m2, v2, n2 = _side(hv_db, second)
     drop = m1 - m2
+    if around is not None:
+        drop = drop - background(drop, around[0], around[1])
     flag = eligible & np.isfinite(drop) & (drop >= drop_db) & (n1 > 0) & (n2 > 0)
     if v1 is not None and v2 is not None:
         with np.errstate(invalid="ignore", divide="ignore"):
@@ -216,7 +243,8 @@ def keep_patches(flag: np.ndarray, min_cells: int) -> np.ndarray:
 
 
 def no_event_share(hv_db: np.ndarray, before: list[int], after: list[int], eligible: np.ndarray, drop_db: float,
-                   z_min: float, min_cells: int) -> tuple[float | None, int]:
+                   z_min: float, min_cells: int, around: tuple[np.ndarray, int] | None = None
+                   ) -> tuple[float | None, int]:
     """Share of the eligible cells flagged when the same rule compares two groups of images on the SAME side of the
     event (no landslide can appear between them): the false-alarm rate. Returns (share, number of tests)."""
     shares = []
@@ -225,7 +253,7 @@ def no_event_share(hv_db: np.ndarray, before: list[int], after: list[int], eligi
             h = len(side) // 2
             g1, g2 = side[:h], side[h:]
             for a, b in ((g1, g2), (g2, g1)):  # a drop either way is a false alarm
-                f, _ = scar_cells(hv_db, a, b, eligible, drop_db, z_min)
+                f, _ = scar_cells(hv_db, a, b, eligible, drop_db, z_min, around)
                 shares.append(keep_patches(f, min_cells).sum() / max(int(eligible.sum()), 1))
     return (float(np.mean(shares)) if shares else None), len(shares)
 
@@ -304,17 +332,23 @@ class LandslidePipeline(GCOVStages):
         flat = np.isfinite(r.slope) & (r.slope < 5)
         r.eligible = steep & veg & seen
         min_cells = max(1, math.ceil(cfg.min_area_ha / r.grid.cell_ha))
-        flag, r.drop = scar_cells(hv, r.before, r.after, r.eligible, cfg.drop_db, cfg.z_min)
+        around = (veg & seen, max(2, round(1500 / r.grid.res)))  # the typical change within ~1.5 km
+        raw = _side(hv, r.before)[0] - _side(hv, r.after)[0]
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            regional = float(np.nanmedian(raw[veg & seen])) if (veg & seen).any() else 0.0
+        flag, r.drop = scar_cells(hv, r.before, r.after, r.eligible, cfg.drop_db, cfg.z_min, around)
         r.scars = keep_patches(flag, min_cells)
         elig = int(r.eligible.sum())
         share = float(r.scars.sum() / max(elig, 1))
-        fa, n_tests = no_event_share(hv, r.before, r.after, r.eligible, cfg.drop_db, cfg.z_min, min_cells)
+        fa, n_tests = no_event_share(hv, r.before, r.after, r.eligible, cfg.drop_db, cfg.z_min, min_cells, around)
         flat_veg = flat & veg & seen
-        fflag, _ = scar_cells(hv, r.before, r.after, flat_veg, cfg.drop_db, cfg.z_min)
+        fflag, _ = scar_cells(hv, r.before, r.after, flat_veg, cfg.drop_db, cfg.z_min, around)
         flat_share = float(keep_patches(fflag, min_cells).sum() / max(int(flat_veg.sum()), 1)) if flat_veg.any() else None
         ha = r.grid.cell_ha
         st = r.stats
-        st.update(eligible_km2=elig * ha / 100, scar_ha=float(r.scars.sum() * ha), scar_share=share,
+        st.update(regional_change_db=regional, eligible_km2=elig * ha / 100, scar_ha=float(r.scars.sum() * ha),
+                  scar_share=share,
                   no_event_share=fa, no_event_tests=n_tests, flat_share=flat_share,
                   expected_false_ha=(fa * elig * ha) if fa is not None else None,
                   n_before=len(r.before), n_after=len(r.after))
@@ -335,10 +369,21 @@ class LandslidePipeline(GCOVStages):
         else:
             notes.append(Note("detect", WARN, "Only one image on each side of the event: the no-event check needs two "
                                               "on at least one side, so the false-alarm rate is unknown."))
+        if abs(regional) >= 1.0:
+            notes.append(Note("detect", INFO, f"The whole area's vegetation signal {'fell' if regional > 0 else 'rose'} by "
+                                              f"{abs(regional):.1f} dB between the two sets of images (season: snow, "
+                                              "frozen or wet ground, crops). Each slope is measured against the change "
+                                              "around it (within about 1.5 km), so this shared change is not counted."))
         if flat_share is not None:
             notes.append(Note("detect", INFO, f"On flat vegetated land, where landslides cannot happen, {flat_share:.2%} "
                                               "shows a drop as large (harvest, clearing, flooding): other changes "
                                               "that can look like a scar."))
+        unreliable = (fa is not None and fa > 0.01) or (flat_share is not None and flat_share > 0.02)
+        st["reliable"] = not unreliable
+        if unreliable:
+            notes.append(Note("detect", WARN, "Much of the land changed between these images for other reasons, so "
+                                              "these scars are uncertain: treat them as places to check, and prefer "
+                                              "images closer to the event or from the same season."))
         self.emit("detect", "Compared the slopes before and after the event", notes)
 
     def impacts(self) -> None:
@@ -364,6 +409,10 @@ class LandslidePipeline(GCOVStages):
                               people_near=float(pop[ring].sum()) if pop is not None else 0.0,
                               built_near_ha=float(built[ring].sum() * ha) if built is not None else 0.0,
                               label="clear" if d >= cfg.drop_db + 2 else "possible"))
+        cold = any(r.dates[k].month in (10, 11, 12, 1, 2, 3, 4) for k in r.after)
+        high = [z for z in zones if z.elevation_m > SNOW_ELEVATION_M] if cold else []
+        for z in high:
+            z.label = "possible (snow?)"
         zones.sort(key=lambda z: (-z.area_ha))
         remap = np.zeros(n + 1, dtype=int)
         for i, z in enumerate(zones, start=1):
@@ -375,6 +424,10 @@ class LandslidePipeline(GCOVStages):
                   people_near=float(sum(z.people_near for z in zones)) if pop is not None else None,
                   largest_ha=zones[0].area_ha if zones else 0.0)
         notes = []
+        if high:
+            notes.append(Note("impact", INFO, f"{len(high)} scar(s) lie above {SNOW_ELEVATION_M:,} m and the 'after' "
+                                              "images are from the cold season: fresh snow can lower the signal like a "
+                                              "scar, so these are labelled 'possible (snow?)'."))
         if zones:
             z = zones[0]
             notes.append(Note("impact", WARN, f"{len(zones)} possible landslide scar{'s' if len(zones) != 1 else ''} "

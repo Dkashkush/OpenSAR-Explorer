@@ -207,3 +207,48 @@ def test_hazard_picker_steps(monkeypatch):
     at.radio(key="q_mode").set_value("Analyse a real place").run()
     at.radio(key="q_how").set_value("Type one in").run()
     assert not at.exception and at.number_input(key="q_mag").value == 6.0
+
+
+# ---------------------------------------------------------------------- lessons from the real runs
+def test_regional_change_is_not_a_landslide():
+    """Tibet, October 2026: frozen ground and snow lowered HV everywhere; only the local drop is a scar."""
+    rng = np.random.default_rng(5)
+    cube = -15 + rng.normal(0, 0.4, (6, 120, 120))
+    cube[3:] -= 4.0  # the whole area drops by 4 dB after the event (season)
+    cube[3:, 50:60, 50:60] -= 6.0  # and one slope fails
+    elig = np.ones((120, 120), bool)
+    plain, _ = scar_cells(cube, [0, 1, 2], [3, 4, 5], elig, 3.0, 2.0)
+    assert plain.mean() > 0.9  # without the surroundings, everything looks like a scar
+    rel, drop = scar_cells(cube, [0, 1, 2], [3, 4, 5], elig, 3.0, 2.0, around=(elig, 30))
+    kept = keep_patches(rel, 6)
+    assert kept[50:60, 50:60].all() and kept.sum() == 100
+    assert np.nanmedian(drop[50:60, 50:60]) == pytest.approx(6, abs=0.7)
+
+
+def test_rupture_pieces_keep_their_offset(tmp_path):
+    """Across a rupture the two sides are unwrapped separately and really differ by several cycles."""
+    import h5py
+
+    from sarcompare.aoi import AOI
+    from sarcompare.disaster.demo import LS_BBOX, LS_DATES, QuakeScene, write_quake_gunw
+    from sarcompare.readers.nisar import read_nisar_gunw
+
+    path = tmp_path / ("NISAR_L2_PR_GUNW_033_065_D_022_034_4005_SH_20260720T005417_20260720T005451_"
+                       "20260801T005417_20260801T005451_X05010_N_P_J_001.h5")
+    write_quake_gunw(path, QuakeScene.for_bbox(), LS_DATES[3], LS_DATES[4], seed=1)
+    g = "/science/LSAR/GUNW/grids/frequencyA/unwrappedInterferogram/HH"
+    with h5py.File(path, "r+") as h5:
+        ph = h5[f"{g}/unwrappedPhase"][()]
+        half = ph.shape[0] // 2
+        ph[half:] += 6 * np.pi  # the southern side moved three cycles (~36 cm) more
+        cc = np.ones(ph.shape, "uint16")
+        cc[half:] = 2
+        h5[f"{g}/unwrappedPhase"][...] = ph
+        h5[f"{g}/connectedComponents"][...] = cc
+    aoi = AOI.parse(list(LS_BBOX))
+    kept = read_nisar_gunw(path, aoi, align_pieces=False).los.values
+    aligned = read_nisar_gunw(path, aoi).los.values
+    rows = kept.shape[0]
+    step_kept = np.nanmedian(kept[: rows // 3]) - np.nanmedian(kept[-rows // 3:])
+    step_aligned = np.nanmedian(aligned[: rows // 3]) - np.nanmedian(aligned[-rows // 3:])
+    assert abs(step_kept) > 0.3 and abs(step_aligned) < 0.15
