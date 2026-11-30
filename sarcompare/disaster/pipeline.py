@@ -317,7 +317,9 @@ class FloodPipeline(GCOVStages):
             seasonal = sum(z.area_ha * z.share_seasonal for z in zones) / max(sum(z.area_ha for z in zones), 1e-9)
             notes.append(Note("impact", INFO,
                               f"{seasonal:.0%} of the flooded land floods often in the JRC record (seasonal floodplain); "
-                              f"the rest floods rarely, so this year's water there is more unusual."))
+                              f"the rest floods rarely in it. The record is built from Landsat, which seldom sees "
+                              f"through monsoon clouds, so it undercounts monsoon floods: 'rarely' may still mean most "
+                              f"monsoons."))
         else:
             notes.append(Note("impact", GOOD, "No flooding beyond the driest image's water and permanent water was "
                                               "found in this period."))
