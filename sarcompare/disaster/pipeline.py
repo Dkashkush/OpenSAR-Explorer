@@ -202,17 +202,20 @@ class FloodPipeline(GCOVStages):
         wc = r.ref.get("worldcover")
         known_water, dry_land, level_used = W.reference_classes(occ, wc)
         r.test = spatial_blocks(r.grid.shape, max(3, round(2000 / cfg.resolution_m)), seed=cfg.seed)
-        r.checks = [W.check_image(c, known_water, dry_land, r.test) for c in cube]
-        r.levels, med = W.stable_thresholds(r.checks)
+        own = [W.check_image(c, known_water, dry_land, r.test) for c in cube]
+        r.levels, med, drier = W.common_levels(cube, own, known_water)
+        r.checks = [W.score(c, lv, known_water, dry_land, r.test, o) for c, lv, o in zip(cube, r.levels, own)]
         r.water = W.water_maps(cube, r.levels)
         valid = np.isfinite(cube)
-        r.ref_index = W.reference_index(r.water, valid)
+        # the driest image is chosen with one common level, so a level moved for wind cannot make an image "drier"
+        r.ref_index = W.reference_index(W.water_maps(cube, np.full(len(cube), med)), valid)
         r.permanent = np.nan_to_num(occ) >= cfg.permanent_occurrence
         if wc is not None:
             r.permanent |= np.nan_to_num(wc["water"]) >= 0.5
         r.flood = W.floods(r.water, r.ref_index, r.permanent)
         notes = []
-        ok = [c for c in r.checks if c is not None]
+        # scored on the drier images: on a flood day, never-wet land may truly be under water
+        ok = [c for c, dr in zip(r.checks, drier) if c is not None and dr] or [c for c in r.checks if c is not None]
         if ok:
             det = float(np.median([c.detection for c in ok]))
             fa = float(np.median([c.false_alarm for c in ok]))
@@ -225,8 +228,8 @@ class FloodPipeline(GCOVStages):
             notes.append(Note("water", lvl,
                               f"Water is {gap:.0f} dB darker than dry land in NISAR's co-polarised channel here. On "
                               f"held-out blocks the app finds {det:.0%} of the water the JRC record shows as {known} "
-                              f"water, and calls {fa:.0%} of never-wet land water (median over the images; balanced "
-                              f"accuracy {ba:.0%})."))
+                              f"water, and calls {fa:.0%} of never-wet land water (median over the drier images, "
+                              f"where never-wet land should be dry; balanced accuracy {ba:.0%})."))
         if len(r.scenes) > 1:
             ref_date = r.dates[r.ref_index]
             share = float(r.water[r.ref_index][valid.all(axis=0)].mean()) if valid.all(axis=0).any() else math.nan
@@ -235,10 +238,12 @@ class FloodPipeline(GCOVStages):
             if 6 <= ref_date.month <= 9 and self.aoi.bounds[1] > 5:
                 notes.append(Note("water", WARN, f"The driest image ({ref_date:%d %b}) is itself in the monsoon, so water "
                                                  "already there that day is treated as normal and not counted as flood. "
-                                                 "Start the period in April or May to compare with the dry season."))
+                                                 "NISAR images over India start in June 2026, so a dry-season image "
+                                                 "comes from about November onwards."))
         vegetated = None
         if wc is not None:
-            vegetated = (np.nan_to_num(wc["tree"]) + np.nan_to_num(wc["crop"]) + np.nan_to_num(wc["mangrove"])
+            # cropland is left out: rice paddies are flooded on purpose, and their double bounce is not a flood
+            vegetated = (np.nan_to_num(wc["tree"]) + np.nan_to_num(wc["mangrove"])
                          + np.nan_to_num(wc.get("wetland", 0))) >= 0.5
         if vegetated is not None and r.hh_db is not None and np.isfinite(r.hh_db).any() and len(r.scenes) > 1:
             r.flooded_veg = W.flooded_vegetation(r.hh_db, W.drier_images(r.water, valid), vegetated & ~r.permanent,

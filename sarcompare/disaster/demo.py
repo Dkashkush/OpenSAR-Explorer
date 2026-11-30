@@ -158,3 +158,294 @@ def flood_demo_config(root: str | Path = "data/demo_flood", output_dir: str = "o
     gcov_dir, refs = make_flood_demo(root)
     return FloodConfig(name="flood_demo_synthetic", aoi=list(DEMO_BBOX), gcov_source="LOCAL", gcov_dir=str(gcov_dir),
                        reference_files=refs, output_dir=output_dir, extra={"synthetic": True})
+
+
+# ---------------------------------------------------------------------- landslide demo
+LS_BBOX = (76.05, 11.47, 76.17, 11.57)
+LS_CRS = "EPSG:32643"
+LS_DATES = [date(2026, 6, 14) + timedelta(days=12 * k) for k in range(7)]
+LS_EVENT = date(2026, 7, 30)  # between the 4th and 5th image
+LS_VERSION = "2"
+# scars: centre offset from the scene centre (m), half-length along the slope, half-width (m)
+LS_SCARS = [(-2350, 900, 1000, 75), (240, -120, 260, 70), (2040, 3040, 180, 60)]
+
+
+@dataclass
+class HillScene:
+    """Forested ridges with villages on the lower slopes and a flat farmed valley to the south. Three slopes fail
+    after the event (one long debris flow, two smaller slides); before it, a patch of slope forest is cleared
+    between the 2nd and 3rd image and valley fields are harvested, the kind of change the checks must see as
+    noise."""
+
+    cx: float
+    cy: float
+
+    @classmethod
+    def for_bbox(cls, bbox=LS_BBOX) -> "HillScene":
+        tr = Transformer.from_crs("EPSG:4326", LS_CRS, always_xy=True)
+        cx, cy = tr.transform((bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2)
+        return cls(cx, cy)
+
+    def height(self, x, y):
+        u, v = x - self.cx, y - self.cy
+        hills = 900 + 650 * np.sin(u / 1500) * np.cos(v / 1700) + 250 * np.sin(v / 900)
+        valley = 1 / (1 + np.exp((v + 3200) / 250))  # 1 in the valley (south), 0 on the hills
+        return hills * (1 - valley) + 300 * valley
+
+    def masks(self, x, y) -> dict:
+        u, v = x - self.cx, y - self.cy
+        valley = v < -4300
+        villages = np.zeros(u.shape, bool)
+        for vx, vy in ((-3000, -2600), (2500, -2900), (2350, 2700)):
+            villages |= (u - vx) ** 2 + (v - vy) ** 2 < 300 ** 2
+        z = self.height(x, y)
+        grass = (z > 1650) & ~valley
+        return {"valley": valley, "village": villages, "grass": grass & ~villages,
+                "forest": ~valley & ~villages & ~grass, "crop": valley & ~villages}
+
+    def scar(self, x, y, i: int):
+        u, v = x - self.cx, y - self.cy
+        sx, sy, half_len, half_w = LS_SCARS[i]
+        z = self.height(x, y)
+        gy, gx = np.gradient(z)  # orientation of the slope: elongate the scar downhill
+        k = (np.abs(u - sx) < 40 + 0 * u) & (np.abs(v - sy) < 40 + 0 * v)
+        ang = float(np.arctan2(np.mean(gy[k]) if k.any() else 1.0, np.mean(gx[k]) if k.any() else 0.0))
+        du, dv = u - sx, v - sy
+        a = du * np.cos(ang) + dv * np.sin(ang)
+        b = -du * np.sin(ang) + dv * np.cos(ang)
+        return (a / half_len) ** 2 + (b / half_w) ** 2 < 1
+
+    def backscatter(self, x, y, k: int, rng) -> tuple[np.ndarray, np.ndarray]:
+        m = self.masks(x, y)
+        u, v = x - self.cx, y - self.cy
+        hh = np.select([m["village"], m["forest"], m["grass"], m["crop"]], [-3.0, -6.5, -10.0, -9.0], -9.0)
+        hv = np.select([m["village"], m["forest"], m["grass"], m["crop"]], [-9.0, -11.5, -16.0, -14.0], -15.0)
+        bare_hh, bare_hv = -11.0, -20.5
+        cleared = m["forest"] & ((u + 1760) ** 2 + (v + 2360) ** 2 < 170 ** 2)  # cut between images 2 and 3
+        harvested = m["crop"] & (np.sin(u / 700) > 0.55)  # valley fields cut before the event
+        bare = (cleared & (k >= 2)) | (harvested & (k >= 2))
+        if LS_DATES[k] > LS_EVENT:
+            for i in range(len(LS_SCARS)):
+                bare |= self.scar(x, y, i)
+        hh, hv = np.where(bare, bare_hh, hh), np.where(bare, bare_hv, hv)
+        hh = hh + rng.normal(0, 0.4, hh.shape)  # image-to-image change (moisture, wind)
+        hv = hv + rng.normal(0, 0.4, hv.shape)
+        sp = rng.gamma(4.8, 1 / 4.8, (2,) + hh.shape)
+        return (10 ** (hh / 10) * sp[0]).astype("float32"), (10 ** (hv / 10) * sp[1]).astype("float32")
+
+
+def ls_gcov_name(d: date, k: int) -> str:
+    return (f"NISAR_L2_PR_GCOV_{30 + k:03d}_065_D_022_4005_DHDH_A_{d:%Y%m%d}T005417_{d:%Y%m%d}T005451_P05036_N_F_J_"
+            "001.h5")
+
+
+def make_landslide_demo(root: str | Path = "data/demo_landslide", seed: int = 11) -> tuple[Path, dict]:
+    """Write the synthetic hills once (atomically); returns (gcov folder, reference files)."""
+    import json
+    import os
+    import shutil
+    import uuid
+
+    root = Path(root)
+    done = root / ".complete"
+    if done.exists() and done.read_text().strip() == LS_VERSION:
+        return root / "gcov", json.loads((root / "references.json").read_text())
+    root.parent.mkdir(parents=True, exist_ok=True)
+    tmp = root.parent / f".{root.name}.tmp-{os.getpid()}-{uuid.uuid4().hex[:6]}"
+    (tmp / "gcov").mkdir(parents=True)
+    (tmp / "reference").mkdir()
+    scene = HillScene.for_bbox()
+    tr = Transformer.from_crs("EPSG:4326", LS_CRS, always_xy=True)
+    bbox, res = LS_BBOX, 20.0
+    xs, ys = tr.transform([bbox[0], bbox[2], bbox[0], bbox[2]], [bbox[1], bbox[1], bbox[3], bbox[3]])
+    x = np.arange(np.floor(min(xs) / res) * res - 600, max(xs) + 600, res) + res / 2
+    y = np.arange(np.ceil(max(ys) / res) * res + 600, min(ys) - 600, -res) - res / 2
+    X, Y = np.meshgrid(x, y)
+    for k, d in enumerate(LS_DATES):
+        hh, hv = scene.backscatter(X, Y, k, np.random.default_rng(seed + 31 * k))
+        write_gcov_h5(tmp / "gcov" / ls_gcov_name(d, k), x, y, hh, hv, d, epsg=32643, track=65, frame=22,
+                      direction="Descending")
+    files = {}
+    rng = np.random.default_rng(seed)
+    step = 1 / 3600
+    lons, lats = _geo_grid(bbox, step)
+    LX, LY = tr.transform(*np.meshgrid(lons, lats))
+    files["dem"] = tmp / "reference" / "copernicus_dem_synthetic.tif"
+    _write_tif(files["dem"], scene.height(LX, LY), lons, lats, step, "float32", nodata=-32767)
+    m = scene.masks(LX, LY)
+    pop = np.where(m["village"], 30.0, np.where(m["crop"] & (rng.random(m["crop"].shape) < 0.03), 4.0, np.nan))
+    files["population"] = tmp / "reference" / "hrsl_population_synthetic.tif"
+    _write_tif(files["population"], pop, lons, lats, step, "float32", nodata=np.nan)
+    step = 0.0002
+    lons, lats = _geo_grid(bbox, step)
+    m = scene.masks(*tr.transform(*np.meshgrid(lons, lats)))
+    wc = np.select([m["village"], m["forest"], m["grass"], m["crop"]], [50, 10, 30, 40], 30)
+    files["worldcover"] = tmp / "reference" / "worldcover_2021_synthetic.tif"
+    _write_tif(files["worldcover"], wc, lons, lats, step, "uint8", nodata=0)
+    final = {k: str(root / "reference" / Path(v).name) for k, v in files.items()}
+    (tmp / "references.json").write_text(json.dumps(final))
+    (tmp / ".complete").write_text(LS_VERSION + "\n")
+    if root.exists():
+        shutil.rmtree(root, ignore_errors=True)
+    try:
+        os.rename(tmp, root)
+    except OSError:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return root / "gcov", final
+
+
+def landslide_demo_config(root: str | Path = "data/demo_landslide", output_dir: str = "outputs", **kw):
+    from .landslide import LandslideConfig
+
+    gcov_dir, refs = make_landslide_demo(root)
+    return LandslideConfig(name=kw.pop("name", "landslide_demo_synthetic"), aoi=list(LS_BBOX), event_date=LS_EVENT,
+                           gcov_source="LOCAL", gcov_dir=str(gcov_dir), reference_files=refs, output_dir=output_dir,
+                           extra={"synthetic": True}, **kw)
+
+
+# ---------------------------------------------------------------------- earthquake demo
+EQ_VERSION = "1"
+EQ_EVENT = {"id": "demo_quake", "time": "2026-07-30T03:12:00+00:00", "magnitude": 6.4, "depth_km": 12.0,
+            "place": "synthetic demo, not a real earthquake"}
+EQ_TOWN = (2500, -2900)  # the village that is damaged
+EQ_PAIRS = [(3, 4), (2, 3), (2, 4), (4, 5)]  # GUNW pairs as indices into LS_DATES (one before, two across, one after)
+
+
+class QuakeScene(HillScene):
+    """The landslide hills, shaken by a thrust earthquake on 30 July: slopes fail (as in the landslide demo) and
+    part of one village collapses (its strong building-ground corner reflection in HH is lost)."""
+
+    def town_damage(self, x, y):
+        u, v = x - self.cx, y - self.cy
+        return (u - EQ_TOWN[0]) ** 2 + (v - EQ_TOWN[1]) ** 2 < 200 ** 2
+
+    def backscatter(self, x, y, k: int, rng):
+        hh, hv = super().backscatter(x, y, k, rng)
+        if LS_DATES[k] > LS_EVENT:
+            hit = self.town_damage(x, y)
+            hh = np.where(hit, hh * 10 ** (-5.5 / 10), hh)
+            hv = np.where(hit, hv * 10 ** (-1.0 / 10), hv)
+        return hh, hv
+
+    def shift(self, x, y):
+        """Line-of-sight shift (m, + toward the satellite) of a buried thrust striking east-west."""
+        u, v = x - self.cx, y - self.cy
+        along = np.exp(-(u ** 2) / (2 * 6000 ** 2))
+        return 0.16 * along * (np.exp(-((v - 2200) ** 2) / (2 * 1900 ** 2))
+                               - 0.55 * np.exp(-((v + 2400) ** 2) / (2 * 2100 ** 2)))
+
+    def coherence(self, x, y, across: bool, rng):
+        m = self.masks(x, y)
+        coh = np.select([m["village"], m["crop"], m["forest"], m["grass"]], [0.85, 0.55, 0.38, 0.5], 0.5)
+        if across:
+            u, v = x - self.cx, y - self.cy
+            near_fault = np.exp(-(v ** 2) / (2 * 500 ** 2)) * np.exp(-(u ** 2) / (2 * 5000 ** 2))
+            coh = coh * (1 - 0.5 * near_fault)
+            broken = self.town_damage(x, y)
+            for i in range(len(LS_SCARS)):
+                broken |= self.scar(x, y, i)
+            coh = np.where(broken, 0.12, coh)
+        return np.clip(coh + rng.normal(0, 0.05, coh.shape), 0.02, 0.98)
+
+
+def write_quake_gunw(path: Path, scene: QuakeScene, d1: date, d2: date, seed: int, res: float = 80.0) -> None:
+    import h5py
+
+    from ..products import WAVELENGTH_NISAR_L
+
+    tr = Transformer.from_crs("EPSG:4326", LS_CRS, always_xy=True)
+    xs, ys = tr.transform([LS_BBOX[0], LS_BBOX[2]], [LS_BBOX[1], LS_BBOX[3]])
+    x = np.arange(np.floor(min(xs) / res) * res - 2000, max(xs) + 2000, res)
+    y = np.arange(np.ceil(max(ys) / res) * res + 2000, min(ys) - 2000, -res)
+    X, Y = np.meshgrid(x, y)
+    rng = np.random.default_rng(seed)
+    across = d1 < LS_EVENT < d2
+    los = scene.shift(X, Y) if across else np.zeros(X.shape)
+    coh = scene.coherence(X, Y, across, rng)
+    los = los + rng.normal(0, 1, X.shape) * 0.006 * np.sqrt(1 - coh) + 0.004 * (X - X.mean()) / (X.max() - X.min())
+    k = 4 * np.pi / WAVELENGTH_NISAR_L
+    cc = np.where(coh < 0.15, 0, 1).astype("uint16")
+    phase = np.where(cc == 0, np.nan, -k * los)
+    g = "/science/LSAR/GUNW/grids/frequencyA"
+    with h5py.File(path, "w") as h5:
+        ident = h5.create_group("/science/LSAR/identification")
+        ident["referenceZeroDopplerStartTime"] = np.bytes_(f"{d1}T00:54:17.000000")
+        ident["secondaryZeroDopplerStartTime"] = np.bytes_(f"{d2}T00:54:17.000000")
+        ident["orbitPassDirection"] = np.bytes_("Descending")
+        h5[f"{g}/centerFrequency"] = 1.2575e9
+        u = h5.create_group(f"{g}/unwrappedInterferogram")
+        u["xCoordinates"], u["yCoordinates"] = x, y
+        proj = u.create_dataset("projection", data=np.uint32(32643))
+        proj.attrs["epsg_code"] = 32643
+        u.create_dataset("mask", data=np.full(X.shape, 11, "uint8"), compression="gzip")
+        hh = u.create_group("HH")
+        hh.create_dataset("unwrappedPhase", data=phase.astype("float32"), compression="gzip")
+        hh.create_dataset("coherenceMagnitude", data=coh.astype("float32"), compression="gzip")
+        hh.create_dataset("connectedComponents", data=cc, compression="gzip")
+        rg = h5.create_group("/science/LSAR/GUNW/metadata/radarGrid")
+        cx, cy = x[::20], y[::20]
+        CX, _ = np.meshgrid(cx, cy)
+        inc = 34 + 12 * (CX - x.min()) / (x.max() - x.min())
+        rg["xCoordinates"], rg["yCoordinates"] = cx, cy
+        rg["heightAboveEllipsoid"] = np.array([-500.0, 0.0, 1000.0, 3000.0])
+        rg["incidenceAngle"] = np.stack([inc] * 4).astype("float32")
+
+
+def make_quake_demo(root: str | Path = "data/demo_quake", seed: int = 11) -> tuple[Path, Path, dict, dict]:
+    """Write the shaken hills once (atomically); returns (gcov folder, gunw folder, reference files, event)."""
+    import json
+    import os
+    import shutil
+    import uuid
+
+    root = Path(root)
+    done = root / ".complete"
+    tr = Transformer.from_crs(LS_CRS, "EPSG:4326", always_xy=True)
+    scene = QuakeScene.for_bbox()
+    lon, lat = tr.transform(scene.cx + 300, scene.cy + 400)
+    event = dict(EQ_EVENT, lat=round(lat, 4), lon=round(lon, 4))
+    if done.exists() and done.read_text().strip() == EQ_VERSION:
+        return root / "gcov", root / "gunw", json.loads((root / "references.json").read_text()), event
+    root.parent.mkdir(parents=True, exist_ok=True)
+    tmp = root.parent / f".{root.name}.tmp-{os.getpid()}-{uuid.uuid4().hex[:6]}"
+    (tmp / "gunw").mkdir(parents=True)
+    # the backscatter images and reference maps are those of the landslide demo, with the town damage added
+    src_gcov, refs = make_landslide_demo(tmp / "base", seed)
+    shutil.move(str(src_gcov), str(tmp / "gcov"))
+    shutil.move(str(tmp / "base" / "reference"), str(tmp / "reference"))
+    shutil.rmtree(tmp / "base", ignore_errors=True)
+    t = Transformer.from_crs("EPSG:4326", LS_CRS, always_xy=True)
+    bbox, res = LS_BBOX, 20.0
+    xs, ys = t.transform([bbox[0], bbox[2], bbox[0], bbox[2]], [bbox[1], bbox[1], bbox[3], bbox[3]])
+    x = np.arange(np.floor(min(xs) / res) * res - 600, max(xs) + 600, res) + res / 2
+    y = np.arange(np.ceil(max(ys) / res) * res + 600, min(ys) - 600, -res) - res / 2
+    X, Y = np.meshgrid(x, y)
+    for k, d in enumerate(LS_DATES):
+        if d > LS_EVENT:  # rewrite the after images with the damage
+            hh, hv = scene.backscatter(X, Y, k, np.random.default_rng(seed + 31 * k))
+            write_gcov_h5(tmp / "gcov" / ls_gcov_name(d, k), x, y, hh, hv, d, epsg=32643, track=65, frame=22,
+                          direction="Descending")
+    for i, (a, b) in enumerate(EQ_PAIRS):
+        d1, d2 = LS_DATES[a], LS_DATES[b]
+        name = (f"NISAR_L2_PR_GUNW_{30 + a:03d}_065_D_022_{30 + b:03d}_4005_SH_{d1:%Y%m%d}T005417_{d1:%Y%m%d}T005451_"
+                f"{d2:%Y%m%d}T005417_{d2:%Y%m%d}T005451_X05010_N_P_J_001.h5")
+        write_quake_gunw(tmp / "gunw" / name, scene, d1, d2, seed + 101 * i)
+    final = {k: str(root / "reference" / Path(v).name) for k, v in refs.items()}
+    (tmp / "references.json").write_text(json.dumps(final))
+    (tmp / ".complete").write_text(EQ_VERSION + "\n")
+    if root.exists():
+        shutil.rmtree(root, ignore_errors=True)
+    try:
+        os.rename(tmp, root)
+    except OSError:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return root / "gcov", root / "gunw", final, event
+
+
+def quake_demo_config(root: str | Path = "data/demo_quake", output_dir: str = "outputs", **kw):
+    from .quake import QuakeConfig
+
+    gcov_dir, gunw_dir, refs, event = make_quake_demo(root)
+    return QuakeConfig(name=kw.pop("name", "earthquake_demo_synthetic"), event=event, aoi=list(LS_BBOX),
+                       gcov_source="LOCAL", gcov_dir=str(gcov_dir), gunw_source="LOCAL", gunw_dir=str(gunw_dir),
+                       reference_files=refs, output_dir=output_dir, extra={"synthetic": True}, **kw)

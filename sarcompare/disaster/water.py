@@ -7,8 +7,12 @@ over the area itself: water = cells the JRC Global Surface Water record shows as
 cells it never saw wet. The level is chosen on 70 % of the area (2 km blocks) and checked on the other 30 %, so
 every run reports how well it finds known water and how often it calls dry land wet. The level is also kept low
 enough that at most 3 % of never-wet land falls under it (smooth bare fields and wet soil can be nearly as dark as
-water; when crops make the rest of the land bright, the best-separating level drifts up into them). Wind and rain
-roughen water and brighten it; per-image levels follow that, within limits.
+water; when crops make the rest of the land bright, the best-separating level drifts up into them).
+
+One level for the whole period is learned from the drier half of the images: on a flood day, land the JRC record
+never saw wet may really be under water, and learning from that day would push the level down and hide the flood.
+Each image then moves that level by at most 1 dB, following how its known water compares (wind and rain roughen
+water and brighten it).
 
 Flooded vegetation. Under trees or tall crops standing in water, the L-band wave bounces off the water and then
 the stems back to the satellite ("double bounce"), so HH gets brighter, not darker. NISAR can see this; C-band
@@ -31,8 +35,8 @@ import numpy as np
 
 from ..biomass.analysis import separate, spatial_blocks
 
-__all__ = ["WaterCheck", "check_image", "clean", "drier_images", "duration_days", "flooded_vegetation", "floods",
-           "median_db",
+__all__ = ["WaterCheck", "check_image", "clean", "common_levels", "drier_images", "duration_days", "flooded_vegetation",
+           "floods", "median_db", "score",
            "reference_classes", "reference_index", "spatial_blocks", "stable_thresholds", "water_maps"]
 
 
@@ -91,7 +95,7 @@ def check_image(hh_db: np.ndarray, water: np.ndarray, land: np.ndarray, test: np
     return WaterCheck(thr, sep.cleared_db, sep.forest_db, det, fa, (det + 1 - fa) / 2, sep.n_cleared, sep.n_forest)
 
 
-def stable_thresholds(checks: list[WaterCheck | None], max_shift_db: float = 2.0) -> tuple[np.ndarray, float]:
+def stable_thresholds(checks: list[WaterCheck | None], max_shift_db: float = 1.0) -> tuple[np.ndarray, float]:
     """One HH level per image: each image's own, kept within ``max_shift_db`` of the median over the images (an image
     with too little known water or land uses the median). Returns (levels, median)."""
     own = np.array([c.threshold_db if c is not None else np.nan for c in checks], dtype="float64")
@@ -100,6 +104,38 @@ def stable_thresholds(checks: list[WaterCheck | None], max_shift_db: float = 2.0
     med = float(np.nanmedian(own))
     levels = np.where(np.isfinite(own), np.clip(own, med - max_shift_db, med + max_shift_db), med)
     return levels, med
+
+
+def common_levels(cube_hh_db: np.ndarray, checks: list[WaterCheck | None], known_water: np.ndarray,
+                  max_shift_db: float = 1.0) -> tuple[np.ndarray, float, np.ndarray]:
+    """One HH water level per image: the median of the images' own levels over the drier half of the images (chosen
+    with a provisional common level), moved on each image by how much brighter or darker its known water is than
+    usual, at most ``max_shift_db``. Returns (levels, base level, drier-image flags)."""
+    own = np.array([c.threshold_db if c is not None else np.nan for c in checks], dtype="float64")
+    if not np.isfinite(own).any():
+        raise ValueError("no image has enough known water and dry land to learn the water level")
+    provisional = float(np.nanmedian(own))
+    valid = np.isfinite(cube_hh_db)
+    drier = drier_images(water_maps(cube_hh_db, np.full(len(cube_hh_db), provisional)), valid)
+    base = float(np.nanmedian(own[drier])) if np.isfinite(own[drier]).any() else provisional
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        wmed = np.array([np.nanmedian(img[known_water]) if known_water.any() else np.nan for img in cube_hh_db])
+    usual = float(np.nanmedian(wmed[drier])) if np.isfinite(wmed[drier]).any() else np.nan
+    shift = np.clip(np.nan_to_num(wmed - usual), -max_shift_db, max_shift_db)
+    return base + shift, base, drier
+
+
+def score(img_db: np.ndarray, level: float, water: np.ndarray, land: np.ndarray, test: np.ndarray,
+          like: WaterCheck | None) -> WaterCheck | None:
+    """The check of one image at the level actually used, on the held-out blocks."""
+    if like is None:
+        return None
+    w, d = img_db[water & test & np.isfinite(img_db)], img_db[land & test & np.isfinite(img_db)]
+    if w.size < 10 or d.size < 10:
+        w, d = img_db[water & np.isfinite(img_db)], img_db[land & np.isfinite(img_db)]
+    det, fa = float(np.mean(w < level)), float(np.mean(d < level))
+    return WaterCheck(float(level), like.water_db, like.land_db, det, fa, (det + 1 - fa) / 2, like.n_water, like.n_land)
 
 
 def water_maps(cube_hh_db: np.ndarray, levels: np.ndarray) -> np.ndarray:

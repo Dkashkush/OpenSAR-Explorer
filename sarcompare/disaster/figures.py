@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import math
+
 import matplotlib
 
 matplotlib.use("Agg")
@@ -136,3 +138,145 @@ def check(r, theme="light"):
 
 
 ALL = {"maps": maps, "timeline": timeline, "check": check}
+
+
+# ---------------------------------------------------------------------- landslides
+SCAR = "#d62828"
+
+
+def ls_maps(r, theme="light"):
+    """HV before and after the event over shaded relief, and the possible scars on the slopes."""
+    from .landslide import _side
+    from .terrain import hillshade
+
+    t = THEMES[theme]
+    if r.scars is None:
+        raise Skip
+    ext = _extent(r.grid)
+    before, after = _side(r.hv_db, r.before)[0], _side(r.hv_db, r.after)[0]
+    lo, hi = _limits(np.concatenate([before[np.isfinite(before)], after[np.isfinite(after)]]))
+    shade = hillshade(r.ref["dem"], r.grid.res)
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4.7), constrained_layout=True)
+    _style(fig, axes, t)
+    ev = r.config.event_date
+    for ax, img, title in ((axes[0], before, f"Before {ev:%d %b %Y} (HV, {len(r.before)} image(s))"),
+                           (axes[1], after, f"After (HV, {len(r.after)} image(s))")):
+        im = ax.imshow(img, extent=ext, cmap=_grey(t), vmin=lo, vmax=hi, interpolation="nearest")
+        _map_axes(ax, t, title)
+    cb = fig.colorbar(im, ax=axes[1], shrink=0.8)
+    cb.set_label("HV backscatter (dB): bright = vegetation", color=t["ink2"], fontsize=8)
+    cb.ax.tick_params(colors=t["muted"], labelsize=7)
+    ax = axes[2]
+    ax.imshow(shade, extent=ext, cmap="Greys_r", vmin=0, vmax=1, interpolation="bilinear")
+    steep = np.where(r.eligible, 1.0, np.nan)
+    ax.imshow(steep, extent=ext, cmap=LinearSegmentedColormap.from_list("s", ["#7fb069", "#7fb069"]), vmin=0, vmax=1,
+              alpha=0.25, interpolation="nearest")
+    ax.imshow(np.where(r.scars, 1.0, np.nan), extent=ext, cmap=LinearSegmentedColormap.from_list("x", [SCAR, SCAR]),
+              vmin=0, vmax=1, interpolation="nearest")
+    handles = [plt.Rectangle((0, 0), 1, 1, color="#7fb069", alpha=0.5, label="Vegetated slopes checked"),
+               plt.Rectangle((0, 0), 1, 1, color=SCAR, label="Possible landslide scar")]
+    leg = ax.legend(handles=handles, loc="lower left", fontsize=7, framealpha=0.85)
+    leg.get_frame().set_facecolor(t["surface"])
+    for txt in leg.get_texts():
+        txt.set_color(t["ink2"])
+    _map_axes(ax, t, f"Possible scars: {r.stats.get('n_scars', 0)} ({r.stats.get('scar_ha', 0):,.1f} ha)")
+    return to_png(fig)
+
+
+def ls_check(r, theme="light"):
+    """Share of slopes flagged across the event, with no event (same side of it), and on flat ground."""
+    t = THEMES[theme]
+    st = r.stats
+    if st.get("no_event_share") is None and st.get("flat_share") is None:
+        raise Skip
+    labels, vals, colors = ["Across the event\n(steep slopes)"], [st["scar_share"] * 100], [SCAR]
+    if st.get("no_event_share") is not None:
+        labels.append("No event in between\n(same slopes)")
+        vals.append(st["no_event_share"] * 100)
+        colors.append("#a3a3a3")
+    if st.get("flat_share") is not None:
+        labels.append("Flat ground\n(other changes)")
+        vals.append(st["flat_share"] * 100)
+        colors.append("#c9b37e")
+    fig, ax = plt.subplots(figsize=(6.4, 3.4), constrained_layout=True)
+    _style(fig, ax, t)
+    ax.set_facecolor(t["surface"])
+    ax.bar(labels, vals, color=colors, width=0.55)
+    for i, v in enumerate(vals):
+        ax.annotate(f"{v:.2f} %", (i, v), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=8,
+                    color=t["ink2"])
+    ax.set_ylabel("share flagged as a scar (%)", fontsize=8)
+    ax.grid(axis="y", color=t["grid"], lw=0.5)
+    ax.set_axisbelow(True)
+    ax.tick_params(axis="x", labelsize=8)
+    ratio = st.get("signal_ratio")
+    title = "Signal vs noise" + (f": {ratio:.1f}× the no-event rate" if ratio not in (None, math.inf) else "")
+    ax.set_title(title, fontsize=10, loc="left", color=t["ink"])
+    return to_png(fig)
+
+
+LANDSLIDE = {"maps": ls_maps, "check": ls_check}
+
+
+# ---------------------------------------------------------------------- earthquakes
+def _epicentre(ax, r, t):
+    ex, ey = r.epicentre_xy()
+    ax.plot(ex / 1000, ey / 1000, marker="*", ms=16, mec=t["ink"], mfc="#facc15", mew=1.0, ls="none", zorder=5)
+
+
+def eq_motion(r, theme="light"):
+    """Ground shift along the radar's line of sight across the earthquake, and the coherence of that pair."""
+    t = THEMES[theme]
+    if r.los is None:
+        raise Skip
+    ext = _extent(r.grid)
+    cm = r.los * 100
+    lim = max(2.0, float(np.nanpercentile(np.abs(cm), 99)))
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.9), constrained_layout=True)
+    _style(fig, axes, t)
+    im = axes[0].imshow(cm, extent=ext, cmap="RdBu_r", vmin=-lim, vmax=lim, interpolation="nearest")
+    cb = fig.colorbar(im, ax=axes[0], shrink=0.8)
+    cb.set_label("cm (red = toward the satellite, blue = away)", color=t["ink2"], fontsize=8)
+    cb.ax.tick_params(colors=t["muted"], labelsize=7)
+    _epicentre(axes[0], r, t)
+    p = r.co_pair or {}
+    _map_axes(axes[0], t, f"Ground shift {p.get('date1', '')} → {p.get('date2', '')}")
+    im = axes[1].imshow(r.coh_co, extent=ext, cmap=_grey(t), vmin=0, vmax=1, interpolation="nearest")
+    cb = fig.colorbar(im, ax=axes[1], shrink=0.8)
+    cb.set_label("coherence (dark = the surface changed)", color=t["ink2"], fontsize=8)
+    cb.ax.tick_params(colors=t["muted"], labelsize=7)
+    _epicentre(axes[1], r, t)
+    _map_axes(axes[1], t, "Coherence across the earthquake")
+    return to_png(fig)
+
+
+def eq_damage(r, theme="light"):
+    """HH change in built-up areas across the earthquake, and the cells flagged as possible damage."""
+    t = THEMES[theme]
+    if r.damage is None or r.built is None or not (r.built >= 0.3).any():
+        raise Skip
+    ext = _extent(r.grid)
+    fig, ax = plt.subplots(figsize=(7.2, 5.2), constrained_layout=True)
+    _style(fig, ax, t)
+    if r.ls is not None:
+        from .terrain import hillshade
+
+        ax.imshow(hillshade(r.ls.ref["dem"], r.grid.res), extent=ext, cmap="Greys_r", vmin=0, vmax=1,
+                  interpolation="bilinear", alpha=0.6)
+    town = r.built >= 0.3
+    if r.hh_change is not None:
+        im = ax.imshow(np.where(town, r.hh_change, np.nan), extent=ext, cmap="PuOr", vmin=-6, vmax=6,
+                       interpolation="nearest")
+        cb = fig.colorbar(im, ax=ax, shrink=0.8)
+        cb.set_label("HH change in built-up land (dB)", color=t["ink2"], fontsize=8)
+        cb.ax.tick_params(colors=t["muted"], labelsize=7)
+    else:
+        ax.imshow(np.where(town, 1.0, np.nan), extent=ext, cmap=LinearSegmentedColormap.from_list("b", ["#9ca3af"] * 2),
+                  vmin=0, vmax=1, interpolation="nearest")
+    ax.contour(r.damage.astype(float), levels=[0.5], colors=[SCAR], linewidths=1.4, extent=ext, origin="upper")
+    _epicentre(ax, r, t)
+    _map_axes(ax, t, f"Possible damage (red outline): {r.stats.get('damage_ha', 0):,.1f} ha")
+    return to_png(fig)
+
+
+QUAKE = {"motion": eq_motion, "damage": eq_damage}

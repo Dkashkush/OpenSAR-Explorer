@@ -112,7 +112,9 @@ def build_report(r) -> str:
         "saw wet, on 70 % of the area (2 km blocks); the other 30 % checks it. A flood is water that is not there on "
         "the driest image of the period and is not permanent water. Under trees and tall crops, water makes L-band "
         "radar brighter instead (the wave bounces off the water and the stems); a rise of at least "
-        f"{cfg.rise_db:g} dB on vegetated land is reported as possible flooded vegetation. People are counted from "
+        f"{cfg.rise_db:g} dB (and at least 2 dB more than the cross-polarised signal, which crop growth also raises) "
+        "in forest, wetland and mangrove near open water is reported as possible flooded vegetation; cropland is left "
+        "out, because rice paddies are flooded on purpose. People are counted from "
         "the HRSL map (where people lived, not who was there on the day); cropland and built-up land from ESA "
         "WorldCover 2021.</p><p><strong>Limits.</strong> Each image is a snapshot when NISAR passed (every few days); "
         "floods between passes are missed. Wind, heavy rain and wet sand can make land or water look different; "
@@ -143,3 +145,197 @@ def build_report(r) -> str:
 <h2>References and data credits</h2><div class="card"><ol>{"".join(f"<li>{x}</li>" for x in refs)}</ol></div>
 <h2>Files</h2><div class="card"><ul>{files}</ul></div>
 </main></body></html>"""
+
+
+# ---------------------------------------------------------------------- shared page and the landslide report
+def page(module: str, title: str, sub: str, tiles: list[tuple[str, str]], summary: list[tuple[str, str]],
+         sections: list[tuple[str, str]], method: str, refs: list[str], outputs: dict, banner: str = "") -> str:
+    e = html.escape
+    tiles_html = "".join(f'<div class="tile"><div class="v">{e(v)}</div><div class="k">{e(k)}</div></div>'
+                         for v, k in tiles)
+    items = "".join(f'<li><span class="tag {LEVEL_LABEL.get(lv, LEVEL_LABEL["info"])[0]}">'
+                    f'{LEVEL_LABEL.get(lv, LEVEL_LABEL["info"])[1]}</span><span>{_md(t)}</span></li>'
+                    for lv, t in summary)
+    body = "".join(f'<h2>{i + 1} · {e(t)}</h2><div class="card">{c}</div>' for i, (t, c) in enumerate(sections) if c)
+    files = "".join(f"<li><code>{e(k)}</code>: {e(str(v))}</li>" for k, v in outputs.items())
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenSAR Explorer: {e(module)} report</title><style>{CSS}</style></head>
+<body><main>
+<p class="sub" style="margin:0 0 2px">OpenSAR Explorer · Disasters module ({e(module.lower())}) · created by
+{e(__author__)} · {e(__copyright__)}</p>
+<h1>{e(title)}</h1>
+<p class="sub">{sub} · generated {datetime.now():%Y-%m-%d %H:%M}</p>
+{banner}
+<div class="tiles">{tiles_html}</div>
+<h2>In short</h2><div class="card"><ul class="notes">{items}</ul></div>
+{body}
+<h2>Method and limits</h2><div class="card">{method}</div>
+<h2>References and data credits</h2><div class="card"><ol>{"".join(f"<li>{x}</li>" for x in refs)}</ol></div>
+<h2>Files</h2><div class="card"><ul>{files}</ul></div>
+</main></body></html>"""
+
+
+def _block(fig: dict, key: str, alt: str, width=None) -> str:
+    if key not in fig:
+        return ""
+    style = f' style="max-width:{width}px;margin-top:12px"' if width else ' style="margin-top:12px"'
+    return f"<div{style}>{_img(fig[key], alt)}</div>"
+
+
+def landslide_summary(r) -> list[tuple[str, str]]:
+    st, cfg = r.stats, r.config
+    out: list[tuple[str, str]] = []
+    if r.synthetic:
+        out.append((INFO, "This is the synthetic demo: made-up forested hills written in the real NISAR file format."))
+    what = "the earthquake" if cfg.trigger == "earthquake" else "the heavy rain"
+    if r.zones:
+        z = r.zones[0]
+        out.append((WARN, f"**{len(r.zones)} possible landslide scar{'s' if len(r.zones) != 1 else ''}, "
+                          f"{st['scar_ha']:,.1f} ha in all**, appeared on vegetated slopes after {what} of "
+                          f"{cfg.event_date:%d %B %Y}."))
+        out.append((INFO, f"Largest: {z.area_ha:,.1f} ha around {z.lat:.4f} N, {z.lon:.4f} E, a {z.slope_deg:.0f}° slope "
+                          f"at {z.elevation_m:,.0f} m; the vegetation signal fell by {z.drop_db:.0f} dB."))
+        if st.get("people_near"):
+            out.append((INFO, f"About {st['people_near']:,.0f} people live within 250 m of the scars."))
+    else:
+        out.append((GOOD, f"No fresh landslide scars above {cfg.min_area_ha:g} ha were found after {what} of "
+                          f"{cfg.event_date:%d %B %Y}."))
+    fa = st.get("no_event_share")
+    if fa is not None:
+        ratio = st.get("signal_ratio")
+        if ratio is not None and ratio != float("inf"):
+            lvl = GOOD if ratio >= 3 else (INFO if ratio >= 1.5 else WARN)
+            out.append((lvl, f"Checked against images with no event between them: {ratio:.1f}× more slope changed "
+                             f"across the event than the noise level (about {st['expected_false_ha']:,.1f} ha of "
+                             "false alarms expected)."))
+    out.append((INFO, "Radar sees through cloud, so slopes can be checked during the monsoon. Field checks and "
+                      "your state disaster management authority have the final word."))
+    return out
+
+
+def landslide_report(r) -> str:
+    from . import terrain as T
+
+    e = html.escape
+    cfg, st = r.config, r.stats
+    w, s, ea, n = cfg.get_aoi().bounds
+    tiles = [(str(st.get("n_scars", 0)), "Possible scars"), (f"{st.get('scar_ha', 0):,.1f} ha", "Scar area")]
+    if st.get("people_near") is not None:
+        tiles.append((f"{st['people_near']:,.0f}", "People within 250 m"))
+    if st.get("signal_ratio") not in (None, float("inf")):
+        tiles.append((f"{st['signal_ratio']:.1f}×", "Above the no-event rate"))
+    tiles.append((f"{cfg.event_date:%d %b %Y}", "Event date"))
+    rows = "".join(f"<tr><td>{z.id}</td><td>{e(z.label)}</td><td>{z.area_ha:,.1f}</td><td>{z.lat:.4f}, {z.lon:.4f}</td>"
+                   f"<td>{z.slope_deg:.0f}° (max {z.slope_max_deg:.0f}°)</td><td>{z.elevation_m:,.0f}</td>"
+                   f"<td>{z.drop_db:.1f}</td><td>{z.people_near:,.0f}</td></tr>" for z in r.zones[:80])
+    table = ('<div class="scroll"><table><thead><tr><th>#</th><th>Label</th><th>Area (ha)</th><th>Lat, lon</th>'
+             "<th>Slope</th><th>Height (m)</th><th>HV drop (dB)</th><th>People within 250 m</th></tr></thead>"
+             f"<tbody>{rows}</tbody></table></div>") if r.zones else "<p>No scars above the minimum size.</p>"
+    dates = "".join(f"<li>{d}: {'before' if k in r.before else 'after'}</li>" for k, d in enumerate(r.dates))
+    sections = [("Landslide map", _block(r.figures, "maps", "Before, after and possible scars") + _notes_html(r, {"impact"})
+                 + table),
+                ("How sure: signal vs noise", _block(r.figures, "check", "Signal vs no-event check", 640)
+                 + _notes_html(r, {"detect"})),
+                ("Data", f"<ul>{dates}</ul>" + _notes_html(r, {"search", "load", "reference"}))]
+    method = (
+        "<p>A landslide strips the vegetation off a slope. NISAR's cross-polarised L-band signal (HV) comes mostly "
+        "from vegetation, so it falls by several dB where a slope has failed. The median HV of the images before the "
+        f"event is compared with the images after it, cell by cell ({cfg.resolution_m:.0f} m). A possible scar is a "
+        f"vegetated slope steeper than {cfg.min_slope_deg:g}° (Copernicus DEM) whose HV fell by at least "
+        f"{cfg.drop_db:g} dB, more than its normal ups and downs (t score ≥ {cfg.z_min:g}), in patches of at least "
+        f"{cfg.min_area_ha:g} ha. The same rule between images on the same side of the event, where no new landslide "
+        "can appear, gives the false-alarm rate.</p><p><strong>Limits.</strong> Slopes facing the radar can be "
+        "squeezed (layover) and slopes facing away hidden (shadow). Clearing, fire or harvest on a slope look like a "
+        "scar. Landslides narrower than about two cells are missed. Not a warning system: follow IMD, GSI "
+        "(landslide early warning) and your state disaster management authority.</p>")
+    refs = ["NISAR L2 GCOV data: NASA/ISRO, distributed by the Alaska Satellite Facility (ASF) DAAC."
+            if not r.synthetic else "Synthetic demo data generated by OpenSAR Explorer (not real measurements).",
+            html.escape(T.CITATION), html.escape(R.CITATIONS["hrsl"]),
+            "Land cover: Zanaga, D. et al. (2022). ESA WorldCover 10 m 2021 v200. CC BY 4.0."]
+    banner = ('<p class="banner"><strong>Synthetic demo data.</strong> Simulated forested hills built to show how the '
+              "tool works; not real measurements of this location.</p>" if r.synthetic else "")
+    sub = (f"Area {w:.3f}–{ea:.3f}°E, {s:.3f}–{n:.3f}°N · grid {cfg.resolution_m:.0f} m · NISAR L2 GCOV, "
+           f"{len(r.before)} image(s) before and {len(r.after)} after {cfg.event_date}")
+    return page("Landslides", f"Landslides: {cfg.name}", sub, tiles, landslide_summary(r), sections, method, refs,
+                r.outputs, banner)
+
+
+def quake_summary(r) -> list[tuple[str, str]]:
+    st, ev = r.stats, r.event
+    out: list[tuple[str, str]] = []
+    if r.synthetic:
+        out.append((INFO, "This is the synthetic demo: a made-up earthquake in made-up hills, written in the real NISAR "
+                          "file formats."))
+    out.append((INFO, f"**M{ev.magnitude:.1f} earthquake on {ev.time:%d %B %Y}** at {ev.lat:.3f} N, {ev.lon:.3f} E, "
+                      f"{ev.depth_km:.0f} km deep{f' ({ev.place})' if ev.place else ''}."))
+    if "los_toward_cm" in st:
+        out.append((WARN if st["moved_5cm_km2"] > 0 else INFO,
+                    f"**The ground moved up to {max(st['los_toward_cm'], -st['los_away_cm']):.1f} cm** along the radar's "
+                    f"line of sight; {st['moved_5cm_km2']:,.1f} km² moved 5 cm or more."))
+    else:
+        out.append((INFO, "Ground movement: no NISAR interferogram spanning the earthquake was available."))
+    if st.get("damage_ha"):
+        who = f", where about {st['damage_people']:,.0f} people live" if st.get("damage_people") else ""
+        out.append((WARN, f"**Possible damage in {st['damage_ha']:,.1f} ha of built-up land**{who}: places to check "
+                          "first, not a damage survey."))
+    elif r.damage is not None:
+        out.append((GOOD, "No sign of damage in built-up land."))
+    if r.ls is not None:
+        out.extend(x for x in landslide_summary(r.ls)[:2] if not x[1].startswith("This is the synthetic demo"))
+    out.append((INFO, "For official information follow the National Center for Seismology (NCS), NDMA and your state "
+                      "disaster management authority."))
+    return out
+
+
+def quake_report(r) -> str:
+    from . import terrain as T
+    from .quake import CITATION_USGS
+
+    e = html.escape
+    cfg, st, ev = r.config, r.stats, r.event
+    w, s, ea, n = cfg.get_aoi().bounds
+    tiles = [(f"M{ev.magnitude:.1f}", f"{ev.time:%d %b %Y}")]
+    if "los_toward_cm" in st:
+        tiles.append((f"{max(st['los_toward_cm'], -st['los_away_cm']):.1f} cm", "Largest ground shift"))
+    if r.damage is not None:
+        tiles.append((f"{st.get('damage_ha', 0):,.1f} ha", "Possible damage"))
+    if r.ls is not None:
+        tiles.append((str(r.ls.stats.get("n_scars", 0)), "Possible landslides"))
+    fig = r.figures
+    sections = [("Ground movement", _block(fig, "motion", "Ground shift and coherence") + _notes_html(r, {"deformation"})),
+                ("Possible damage", _block(fig, "damage", "Possible damage in built-up land", 720)
+                 + _notes_html(r, {"damage"}))]
+    if r.ls is not None:
+        rows = "".join(f"<tr><td>{z.id}</td><td>{z.area_ha:,.1f}</td><td>{z.lat:.4f}, {z.lon:.4f}</td>"
+                       f"<td>{z.slope_deg:.0f}°</td><td>{z.drop_db:.1f}</td><td>{z.people_near:,.0f}</td></tr>"
+                       for z in r.ls.zones[:60])
+        table = ('<div class="scroll"><table><thead><tr><th>#</th><th>Area (ha)</th><th>Lat, lon</th><th>Slope</th>'
+                 f"<th>HV drop (dB)</th><th>People within 250 m</th></tr></thead><tbody>{rows}</tbody></table></div>"
+                 if r.ls.zones else "<p>No landslide scars above the minimum size.</p>")
+        sections.append(("Triggered landslides", _block(fig, "slides_maps", "Landslides") + _notes_html(r.ls, {"impact", "detect"})
+                         + table))
+        sections.append(("Data", _notes_html(r.ls, {"search", "load", "reference"}) + _notes_html(r, {"search"})))
+    method = (
+        "<p><strong>Ground movement.</strong> A NISAR interferogram (L2 GUNW) with one image before and one after the "
+        "earthquake measures how far the ground moved toward or away from the satellite between them (L-band, 24 cm "
+        "wavelength, so it keeps working over vegetation). Movement is shown relative to the outer part of the area. "
+        "<strong>Possible damage.</strong> In built-up cells (ESA WorldCover) a change of at least "
+        f"{cfg.damage_db:g} dB in HH backscatter across the earthquake (collapsed buildings lose the strong "
+        "building-ground corner reflection), or a coherence drop of at least "
+        f"{cfg.coherence_drop:g} where the town was stable before. <strong>Landslides.</strong> Vegetated slopes whose "
+        "HV backscatter fell by several dB across the earthquake (see the landslide tool).</p><p><strong>Limits."
+        "</strong> One viewing direction shows one component of the movement. The ionosphere can add smooth "
+        "centimetre-scale ramps at L-band. A damage proxy is not a damage survey: construction and demolition also "
+        "change the signal. Not an alert system: follow NCS, NDMA and your state disaster management authority.</p>")
+    refs = ["NISAR L2 GCOV and GUNW data: NASA/ISRO, distributed by the Alaska Satellite Facility (ASF) DAAC."
+            if not r.synthetic else "Synthetic demo data generated by OpenSAR Explorer (not real measurements).",
+            html.escape(CITATION_USGS), html.escape(T.CITATION), html.escape(R.CITATIONS["hrsl"]),
+            "Land cover: Zanaga, D. et al. (2022). ESA WorldCover 10 m 2021 v200. CC BY 4.0.",
+            "Wells, D. L. & Coppersmith, K. J. (1994). New empirical relationships among magnitude, rupture length, "
+            "rupture width, rupture area, and surface displacement. BSSA 84(4), 974-1002."]
+    banner = ('<p class="banner"><strong>Synthetic demo data.</strong> A simulated earthquake built to show how the '
+              "tool works; not real measurements of this location.</p>" if r.synthetic else "")
+    sub = f"Area {w:.3f}–{ea:.3f}°E, {s:.3f}–{n:.3f}°N · grid {cfg.resolution_m:.0f} m · {e(ev.label())}"
+    return page("Earthquakes", f"Earthquake: {cfg.name}", sub, tiles, quake_summary(r), sections, method, refs,
+                r.outputs, banner)

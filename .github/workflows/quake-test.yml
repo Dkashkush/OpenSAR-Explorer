@@ -1,0 +1,124 @@
+# Copyright (c) 2026 Deepa Kumari. All rights reserved. See LICENSE.
+# Runs the Disasters module (earthquakes) on REAL NISAR data (GCOV and GUNW) for one earthquake, on GitHub's servers.
+#
+# Needs the EARTHDATA_TOKEN repository secret. By default it takes the largest earthquake in and around India in the
+# USGS catalogue since 'since'; give a USGS event id, or type one in as 'lat lon date magnitude'.
+
+name: Earthquake test
+
+on:
+  workflow_dispatch:
+    inputs:
+      usgs_id:
+        description: "USGS event id (blank = the largest since 'since')"
+        default: ""
+      since:
+        description: "Search the USGS catalogue from (YYYY-MM-DD)"
+        default: "2026-06-15"
+      min_magnitude:
+        description: "Smallest magnitude"
+        type: choice
+        options: ["4.5", "5.0", "5.5", "6.0"]
+        default: "5.0"
+      manual:
+        description: "Instead: 'lat lon YYYY-MM-DD magnitude'"
+        default: ""
+
+concurrency:
+  group: quake-test
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      EARTHDATA_TOKEN: ${{ secrets.EARTHDATA_TOKEN }}
+      USGS_ID: ${{ inputs.usgs_id }}
+      SINCE: ${{ inputs.since }}
+      MIN_MAG: ${{ inputs.min_magnitude }}
+      MANUAL: ${{ inputs.manual }}
+    steps:
+      - name: Check the inputs and the Earthdata token
+        run: |
+          if [ -z "$EARTHDATA_TOKEN" ]; then echo "::error::EARTHDATA_TOKEN secret is not set."; exit 1; fi
+          case "$USGS_ID" in *[!a-z0-9]*) echo "::error::usgs_id must be letters and digits"; exit 1;; esac
+          case "$SINCE" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "::error::since must be YYYY-MM-DD"; exit 1;; esac
+          case "$MIN_MAG" in 4.5|5.0|5.5|6.0) ;; *) echo "::error::unknown magnitude"; exit 1;; esac
+          if [ -n "$MANUAL" ]; then
+            set -- $MANUAL
+            [ $# -eq 4 ] || { echo "::error::manual must be 'lat lon YYYY-MM-DD magnitude'"; exit 1; }
+            for v in "$1" "$2" "$4"; do case "$v" in *[!0-9.-]*|'') echo "::error::manual: numbers expected"; exit 1;; esac; done
+            case "$3" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "::error::manual: date must be YYYY-MM-DD"; exit 1;; esac
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install
+        run: pip install -e .
+
+      - name: Earthquake
+        run: |
+          if [ -n "$MANUAL" ]; then
+            set -- $MANUAL
+            sarcompare --debug quake --name quake --lat "$1" --lon "$2" --date "$3" --magnitude "$4"
+          elif [ -n "$USGS_ID" ]; then
+            sarcompare --debug quake --name quake --usgs-id "$USGS_ID" --since "$SINCE" --min-magnitude "$MIN_MAG"
+          else
+            sarcompare --debug quake --name quake --since "$SINCE" --min-magnitude "$MIN_MAG"
+          fi
+
+      - name: Results summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os, pathlib
+          path = pathlib.Path("outputs") / "quake" / "metrics.json"
+          out = []
+          if not path.exists():
+              out.append("## Earthquake: no results\n\nThe run stopped before producing results; see the step logs above.")
+          else:
+              m = json.loads(path.read_text())
+              def f(v, nd=1):
+                  return "n/a" if v is None or v != v else f"{v:,.{nd}f}"
+              ev, st = m["event"], m["stats"]
+              out.append(f"## M{ev['magnitude']} {ev['place']} ({ev['time'][:16]} UTC), real NISAR data\n")
+              out.append(f"Epicentre {ev['lat']} N, {ev['lon']} E, depth {ev['depth_km']} km; "
+                         f"interferogram across: {(m['interferogram_across'] or {}).get('name', 'none')}\n")
+              out.append("| | |\n|---|---|")
+              for k, label, nd in (("los_toward_cm", "Largest shift toward the satellite (cm)", 1),
+                                   ("los_away_cm", "Largest shift away (cm)", 1), ("moved_5cm_km2", "Moved ≥ 5 cm (km²)", 1),
+                                   ("pair_days", "Interferogram gap (days)", 0), ("coherence_median", "Coherence (median)", 2),
+                                   ("built_km2", "Built-up land (km²)", 2), ("damage_ha", "Possible damage (ha)", 1),
+                                   ("damage_backscatter_share", "Built-up share changed (backscatter)", 4),
+                                   ("damage_no_event_share", "Same, no event in between", 4),
+                                   ("damage_coherence_ha", "Possible damage, coherence (ha)", 1),
+                                   ("damage_people", "People in possible damage", 0)):
+                  out.append(f"| {label} | {f(st.get(k), nd)} |")
+              ls = m.get("landslides")
+              if ls:
+                  s2 = ls["stats"]
+                  out.append(f"| Possible landslides | {s2.get('n_scars')} ({f(s2.get('scar_ha'))} ha; signal/noise "
+                             f"{f(s2.get('signal_ratio'))}) |")
+              out.append("\n### Notes\n")
+              icon = {"good": "✅", "warn": "⚠️"}
+              for n in m["notes"]:
+                  out.append(f"- {icon.get(n['level'], 'ℹ️')} **{n['stage']}**: {n['text']}")
+          text = "\n".join(out)
+          print(text)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
+              fh.write(text + "\n")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quake
+          path: outputs/
+          if-no-files-found: ignore
+          retention-days: 14

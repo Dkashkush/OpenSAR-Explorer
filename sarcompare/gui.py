@@ -751,7 +751,8 @@ def page_explore():
 
 
 def page_learn():
-    tabs = st.tabs(["📡 Radar basics", "🛰️ Ground motion", "🌳 Forests & biomass", "🌊 Floods", "📖 Glossary"])
+    tabs = st.tabs(["📡 Radar basics", "🛰️ Ground motion", "🌳 Forests & biomass", "🌊 Floods",
+                    "⛰️ Landslides & earthquakes", "📖 Glossary"])
     with tabs[0]:
         st.markdown(
             "**Radar satellites can measure ground motion of a few millimetres.** A radar satellite sends microwaves "
@@ -819,6 +820,30 @@ def page_learn():
             "- **Snapshots, not live**: each image is the moment NISAR passed. For warnings, follow IMD, CWC and "
             "your state disaster management authority.")
     with tabs[4]:
+        st.markdown("### Landslides (Disasters module)")
+        st.markdown(
+            "A landslide strips the trees, shrubs or crops off a slope. NISAR's cross-polarised L-band signal (**HV**) "
+            "comes mostly from vegetation, so it **falls by several dB** where a slope has failed, and stays low for "
+            "months. The app compares the NISAR images before a heavy-rain day (or the start of the monsoon) with "
+            "those after it, on vegetated slopes steeper than 15° (from the Copernicus elevation model).\n\n"
+            "- **How sure?** The same rule is run between images on the *same* side of the event, where no new "
+            "landslide can appear: what it finds there is noise. The result is reported as signal vs noise.\n"
+            "- **Look-alikes**: clearing, fire and harvest on a slope also remove vegetation.\n"
+            "- **Blind spots**: very steep slopes facing the radar or facing away from it can be distorted or "
+            "hidden; landslides narrower than about 80 m are missed.")
+        st.markdown("### Earthquakes (Disasters module)")
+        st.markdown(
+            "- **How the ground moved**: a NISAR interferogram with one image before the earthquake and one after "
+            "measures the shift of the ground toward or away from the satellite, to about a centimetre (the same "
+            "technique as Ground motion, over a single pair).\n"
+            "- **Possible damage**: a standing building and the ground form a corner that returns the radar strongly; "
+            "when buildings collapse, that echo changes. Built-up land whose signal changed across the earthquake, "
+            "more than it changes between ordinary passes, is flagged as a **damage proxy**: where to look first, "
+            "not a damage survey.\n"
+            "- **Triggered landslides**: the landslide tool, with the earthquake as the trigger.\n"
+            "- Earthquakes come from the **USGS catalogue**. For official information follow the National Center for "
+            "Seismology (NCS) and NDMA.")
+    with tabs[5]:
         st.markdown("### Glossary")
         terms = {
             "InSAR": "Comparing radar images taken at different times to measure ground motion.",
@@ -925,6 +950,16 @@ def page_help():
             "No. Satellites pass every few days, so the maps show where water was at each pass, after the fact. Flood "
             "warnings come from the India Meteorological Department (IMD), the Central Water Commission (CWC) and "
             "your state disaster management authority."),
+        "How does the app find landslides?": (
+            "On **Disasters → Landslides**, it compares NISAR's vegetation signal (HV) before and after a heavy-rain "
+            "day on slopes steeper than 15°: where a slope failed, the vegetation is gone and the signal falls by "
+            "several dB. It also runs the same test between images with no event in between, to tell you how much "
+            "of what it found could be noise."),
+        "What can it tell me about an earthquake?": (
+            "Pick an earthquake from the USGS catalogue on **Disasters → Earthquakes**. When NISAR has an "
+            "interferogram spanning it, the app maps how far the ground moved (in cm); it flags built-up land whose "
+            "radar signal changed across the earthquake (possible damage, to check first) and slopes that failed. "
+            "It cannot predict earthquakes."),
         "Can I use this for decisions about safety?": (
             "No. This is a research and learning tool. Results should be verified by qualified experts using field "
             "observations before any decision."),
@@ -939,7 +974,8 @@ def page_help():
                                 "Why does the biomass map say 'at least' in dense forest?",
                                 "Is every 'new clearing' deforestation?",
                                 "Which forest data does the Forests & Biomass module use?"],
-        "🌊 Disasters": ["How does the app find floods?", "Can it warn me about a flood?"],
+        "🌊 Disasters": ["How does the app find floods?", "Can it warn me about a flood?",
+                        "How does the app find landslides?", "What can it tell me about an earthquake?"],
         "⚖️ Using results responsibly": ["Can it predict disasters?", "Can I use this for decisions about safety?"],
     }
     placed = {q for qs in groups.values() for q in qs}

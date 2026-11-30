@@ -57,11 +57,11 @@ def page_home():
     with c3, st.container(border=True, key="card_home_disaster"):
         _image("flood_demo_maps.png")
         st.markdown(card_title("🌊", "Disasters", "disaster")
-                    + '<p class="card-text">Where is the land under water? Radar sees through monsoon clouds and at '
-                      "night.</p>"
-                    + ticks(["Flooded land image by image, and how long it stayed wet",
-                             "People, cropland and homes in the flooded area",
-                             "Checked against the 40-year JRC water record"], "disaster"),
+                    + '<p class="card-text">Floods, landslides and earthquakes. Radar sees through monsoon clouds '
+                      "and at night.</p>"
+                    + ticks(["Flooded land image by image, and who lives there",
+                             "Fresh landslide scars on slopes after heavy rain",
+                             "Earthquakes: ground shift in cm, possible damage"], "disaster"),
                     unsafe_allow_html=True)
         if "Disasters" in PAGES:
             st.page_link(PAGES["Disasters"], label="Open Disasters", icon=":material/arrow_forward:")

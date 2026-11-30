@@ -1,0 +1,143 @@
+# Copyright (c) 2026 Deepa Kumari. All rights reserved. See LICENSE.
+# Runs the Disasters module (landslides) on REAL NISAR GCOV data over Indian hills, on GitHub's servers.
+#
+# Needs the EARTHDATA_TOKEN repository secret. Run it: Actions tab -> "Landslide test" -> Run workflow.
+# "season" compares the first images of the monsoon (June) with the last ones of the period (all of a season's
+# slides); "event" compares the images just before and just after one heavy-rain day.
+
+name: Landslide test
+
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        description: "Hills"
+        type: choice
+        options: [wayanad_kerala, kullu_himachal, chamoli_uttarakhand, darjeeling_wb, aizawl_mizoram, custom]
+        default: wayanad_kerala
+      bbox:
+        description: "custom only: 'west south east north'"
+        default: "76.08 11.43 76.22 11.53"
+      mode:
+        description: "season (June vs end of period) or event (just before vs just after event_date)"
+        type: choice
+        options: [season, event]
+        default: season
+      event_date:
+        description: "event mode: day of the heavy rain (YYYY-MM-DD)"
+        default: "2026-08-01"
+      direction:
+        description: "Satellite pass"
+        type: choice
+        options: [any, ASCENDING, DESCENDING]
+        default: any
+
+concurrency:
+  group: landslide-test-${{ inputs.site }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      EARTHDATA_TOKEN: ${{ secrets.EARTHDATA_TOKEN }}
+      SITE: ${{ inputs.site }}
+      BBOX_IN: ${{ inputs.bbox }}
+      MODE: ${{ inputs.mode }}
+      EVENT_DATE: ${{ inputs.event_date }}
+      DIRECTION: ${{ inputs.direction }}
+    steps:
+      - name: Check the inputs and the Earthdata token
+        run: |
+          if [ -z "$EARTHDATA_TOKEN" ]; then echo "::error::EARTHDATA_TOKEN secret is not set."; exit 1; fi
+          case "$SITE" in
+            wayanad_kerala)      BBOX="76.08 11.43 76.22 11.53";;
+            kullu_himachal)      BBOX="77.05 31.70 77.30 31.95";;
+            chamoli_uttarakhand) BBOX="79.45 30.45 79.70 30.62";;
+            darjeeling_wb)       BBOX="88.12 26.82 88.35 27.02";;
+            aizawl_mizoram)      BBOX="92.65 23.65 92.80 23.82";;
+            custom)              BBOX="$BBOX_IN";;
+            *) echo "::error::unknown site"; exit 1;;
+          esac
+          set -- $BBOX
+          [ $# -eq 4 ] || { echo "::error::bbox must be four numbers"; exit 1; }
+          for v in $BBOX; do case "$v" in *[!0-9.-]*|'') echo "::error::bbox must be four numbers"; exit 1;; esac; done
+          case "$EVENT_DATE" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "::error::event_date must be YYYY-MM-DD"; exit 1;; esac
+          case "$MODE" in season|event) ;; *) echo "::error::unknown mode"; exit 1;; esac
+          case "$DIRECTION" in any|ASCENDING|DESCENDING) ;; *) echo "::error::unknown direction"; exit 1;; esac
+          echo "BBOX=$BBOX" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install
+        run: pip install -e .
+
+      - name: Landslides
+        run: |
+          extra=""
+          [ "$DIRECTION" != any ] && extra="$extra --direction $DIRECTION"
+          if [ "$MODE" = season ]; then
+            sarcompare --debug landslide --bbox $BBOX --name "$SITE" --event-date 2026-07-01 --before-days 30 \
+              --after-days 170 --season $extra
+          else
+            sarcompare --debug landslide --bbox $BBOX --name "$SITE" --event-date "$EVENT_DATE" $extra
+          fi
+
+      - name: Results summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os, pathlib
+          site = os.environ["SITE"]
+          path = pathlib.Path("outputs") / site / "metrics.json"
+          out = []
+          if not path.exists():
+              out.append(f"## {site}: no results\n\nThe run stopped before producing results; see the step logs above.")
+          else:
+              m = json.loads(path.read_text())
+              def f(v, nd=1):
+                  return "n/a" if v is None or v != v else f"{v:,.{nd}f}"
+              st, imgs = m["stats"], m["images"]
+              out.append(f"## {site}: landslides, real NISAR GCOV ({os.environ['MODE']})\n")
+              out.append(f"track {imgs[0]['track']} {(imgs[0]['direction'] or '').lower()}; before: "
+                         f"{', '.join(i['date'] for i in imgs if i['side'] == 'before')}; after: "
+                         f"{', '.join(i['date'] for i in imgs if i['side'] == 'after')}\n")
+              out.append("| | |\n|---|---|")
+              for k, label, nd in (("eligible_km2", "Vegetated steep slopes checked (km²)", 1),
+                                   ("n_scars", "Possible scars", 0), ("n_clear", "of which clear", 0),
+                                   ("scar_ha", "Scar area (ha)", 1), ("scar_share", "Share of slopes flagged", 4),
+                                   ("no_event_share", "No-event false-alarm share", 4),
+                                   ("expected_false_ha", "False alarms to expect (ha)", 1),
+                                   ("signal_ratio", "Signal / noise", 1), ("flat_share", "Flat-ground change share", 4),
+                                   ("people_near", "People within 250 m", 0)):
+                  out.append(f"| {label} | {f(st.get(k), nd)} |")
+              if m["scars"]:
+                  out.append("\n### Largest scars (top 15)\n")
+                  out.append("| # | label | ha | lat | lon | slope ° | height m | HV drop dB | people 250 m |")
+                  out.append("|---|---|---|---|---|---|---|---|---|")
+                  for z in m["scars"][:15]:
+                      out.append(f"| {z['scar']} | {z['label']} | {z['area_ha']} | {z['lat']} | {z['lon']} | "
+                                 f"{z['slope_deg']} | {z['elevation_m']} | {z['hv_drop_db']} | {z['people_within_250m']} |")
+              out.append("\n### Notes\n")
+              icon = {"good": "✅", "warn": "⚠️"}
+              for n in m["notes"]:
+                  out.append(f"- {icon.get(n['level'], 'ℹ️')} **{n['stage']}**: {n['text']}")
+          text = "\n".join(out)
+          print(text)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
+              fh.write(text + "\n")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: landslide-${{ inputs.site }}
+          path: outputs/
+          if-no-files-found: ignore
+          retention-days: 14

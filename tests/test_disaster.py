@@ -39,7 +39,7 @@ def test_levels_stay_close_and_speckle_is_cleaned():
     checks = [W.WaterCheck(-14.0, -22, -8, 1, 0, 1, 10, 10), None, W.WaterCheck(-20.0, -25, -8, 1, 0, 1, 10, 10),
               W.WaterCheck(-13.5, -22, -8, 1, 0, 1, 10, 10)]
     levels, med = W.stable_thresholds(checks)
-    assert med == pytest.approx(-14.0) and levels[1] == med and levels[2] == pytest.approx(-16.0)
+    assert med == pytest.approx(-14.0) and levels[1] == med and levels[2] == pytest.approx(-15.0)
     cube = np.full((1, 30, 30), -8.0)
     cube[0, 5:15, 5:15] = -22.0  # a pond
     cube[0, 25, 25] = -22.0  # one speckle cell

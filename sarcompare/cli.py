@@ -170,6 +170,79 @@ def cmd_flood(args) -> int:
     return 0
 
 
+def _show(ev):
+    print(f"[{ev.stage}] {ev.message}")
+    for n in ev.notes:
+        print(f"    {n}")
+
+
+def cmd_landslide(args) -> int:
+    """Disasters module, landslides: fresh scars on vegetated slopes after a rain or earthquake date."""
+    from .disaster.demo import landslide_demo_config
+    from .disaster.landslide import LandslideConfig, LandslidePipeline
+    from .disaster.report import landslide_summary
+
+    if args.demo:
+        cfg = landslide_demo_config(args.data_dir or "data/demo_landslide", args.output_dir or "outputs")
+    else:
+        if not args.bbox or not args.event_date:
+            print("error: give --bbox WEST SOUTH EAST NORTH and --event-date YYYY-MM-DD (or --demo)", file=sys.stderr)
+            return 2
+        cfg = LandslideConfig(aoi=list(args.bbox), name=args.name, event_date=args.event_date,
+                              gcov_source="LOCAL" if args.gcov_dir else "ASF", gcov_dir=args.gcov_dir,
+                              flight_direction=args.direction, output_dir=args.output_dir or "outputs",
+                              after_pick="latest" if args.season else "nearest")
+    for key in ("before_days", "after_days", "max_before", "max_after", "resolution_m", "min_slope_deg", "drop_db",
+                "min_area_ha"):
+        if getattr(args, key, None) is not None:
+            setattr(cfg, key, getattr(args, key))
+    r = LandslidePipeline(cfg, on_event=_show).run()
+    print("\nIn short:")
+    for _, text in landslide_summary(r):
+        print("  - " + text.replace("**", ""))
+    for z in r.zones[:15]:
+        print(f"  scar {z.id}: {z.area_ha:,.1f} ha at {z.lat:.4f} N {z.lon:.4f} E, slope {z.slope_deg:.0f}°, "
+              f"HV -{z.drop_db:.1f} dB ({z.label})")
+    print(f"\nReport: {r.outputs.get('report')}")
+    return 0
+
+
+def cmd_quake(args) -> int:
+    """Disasters module, earthquakes: ground movement, possible damage and triggered landslides."""
+    from .disaster.demo import quake_demo_config
+    from .disaster.quake import INDIA_REGION, QuakeConfig, QuakePipeline, usgs_events
+    from .disaster.report import quake_summary
+
+    if args.demo:
+        cfg = quake_demo_config(args.data_dir or "data/demo_quake", args.output_dir or "outputs")
+    else:
+        if args.lat is not None and args.lon is not None and args.date and args.magnitude:
+            event = {"time": args.date, "lat": args.lat, "lon": args.lon, "magnitude": args.magnitude,
+                     "depth_km": args.depth_km or 10.0, "place": args.place or ""}
+        else:
+            found = usgs_events(INDIA_REGION, args.since, None, args.min_magnitude)
+            if args.usgs_id:
+                found = [e for e in found if e.id == args.usgs_id]
+            if not found:
+                print("error: no matching earthquake in the USGS catalogue; give --lat --lon --date --magnitude",
+                      file=sys.stderr)
+                return 2
+            event = found[0]
+            print(f"Earthquake: {event.label()} ({event.id})")
+        cfg = QuakeConfig(event=event, aoi=list(args.bbox) if args.bbox else None, name=args.name,
+                          gcov_source="LOCAL" if args.gcov_dir else "ASF", gcov_dir=args.gcov_dir,
+                          gunw_source="LOCAL" if args.gunw_dir else "ASF", gunw_dir=args.gunw_dir,
+                          flight_direction=args.direction, output_dir=args.output_dir or "outputs")
+    if args.resolution_m:
+        cfg.resolution_m = args.resolution_m
+    r = QuakePipeline(cfg, on_event=_show).run()
+    print("\nIn short:")
+    for _, text in quake_summary(r):
+        print("  - " + text.replace("**", ""))
+    print(f"\nReport: {r.outputs.get('report')}")
+    return 0
+
+
 def cmd_gui(args) -> int:
     """Open the graphical interface in the web browser (it runs locally; nothing is uploaded)."""
     from pathlib import Path
@@ -245,6 +318,47 @@ def main(argv=None) -> int:
     fl.add_argument("--data-dir", help="demo only: where to write the synthetic files")
     fl.add_argument("--demo", action="store_true", help="run on the synthetic floodplain (no account needed)")
     fl.set_defaults(func=cmd_flood)
+    ls = sub.add_parser("landslide", help="landslide scars from NISAR GCOV (Disasters module)")
+    ls.add_argument("--bbox", nargs=4, type=float, metavar=("WEST", "SOUTH", "EAST", "NORTH"))
+    ls.add_argument("--name", default="landslide_area")
+    ls.add_argument("--event-date", help="day of the heavy rain or earthquake, YYYY-MM-DD")
+    ls.add_argument("--season", action="store_true", help="compare with the LAST images of the period (all of a "
+                                                          "season's slides) instead of those just after the event")
+    ls.add_argument("--before-days", type=int, help="look for images this many days before the event (default 75)")
+    ls.add_argument("--after-days", type=int, help="...and this many days after it (default 90)")
+    ls.add_argument("--max-before", type=int)
+    ls.add_argument("--max-after", type=int)
+    ls.add_argument("--direction", choices=["ASCENDING", "DESCENDING"])
+    ls.add_argument("--resolution-m", type=float, help="map cell size in metres (default 40)")
+    ls.add_argument("--min-slope-deg", type=float, help="steepest slopes only (default 15)")
+    ls.add_argument("--drop-db", type=float, help="HV drop that counts (default 3 dB)")
+    ls.add_argument("--min-area-ha", type=float, help="smallest scar (default 1 ha)")
+    ls.add_argument("--gcov-dir", help="use GCOV .h5 files from this folder instead of searching ASF")
+    ls.add_argument("--output-dir")
+    ls.add_argument("--data-dir", help="demo only: where to write the synthetic files")
+    ls.add_argument("--demo", action="store_true", help="run on the synthetic hills (no account needed)")
+    ls.set_defaults(func=cmd_landslide)
+    eq = sub.add_parser("quake", help="earthquake: ground movement, possible damage, landslides (Disasters module)")
+    eq.add_argument("--usgs-id", help="USGS event id (default: the largest since --since)")
+    eq.add_argument("--since", default="2026-06-01", help="search the USGS catalogue from this date")
+    eq.add_argument("--min-magnitude", type=float, default=5.0)
+    eq.add_argument("--lat", type=float)
+    eq.add_argument("--lon", type=float)
+    eq.add_argument("--date", help="manual event: date (YYYY-MM-DD) or time (ISO)")
+    eq.add_argument("--magnitude", type=float)
+    eq.add_argument("--depth-km", type=float)
+    eq.add_argument("--place")
+    eq.add_argument("--bbox", nargs=4, type=float, metavar=("WEST", "SOUTH", "EAST", "NORTH"),
+                    help="area (default: a box about one rupture length around the epicentre)")
+    eq.add_argument("--name", default="earthquake")
+    eq.add_argument("--direction", choices=["ASCENDING", "DESCENDING"])
+    eq.add_argument("--resolution-m", type=float)
+    eq.add_argument("--gcov-dir")
+    eq.add_argument("--gunw-dir")
+    eq.add_argument("--output-dir")
+    eq.add_argument("--data-dir", help="demo only: where to write the synthetic files")
+    eq.add_argument("--demo", action="store_true", help="run on the synthetic earthquake (no account needed)")
+    eq.set_defaults(func=cmd_quake)
     g = sub.add_parser("gui", help="open the graphical interface in your web browser")
     g.add_argument("--port", type=int, default=8501)
     g.add_argument("--no-browser", action="store_true", help="do not open a browser window automatically")
