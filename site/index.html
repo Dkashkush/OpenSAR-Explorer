@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenSAR Explorer: free satellite radar for ground motion, forests and disasters</title>
+<meta name="description" content="OpenSAR Explorer turns free NISAR and Sentinel-1 radar data into maps anyone can read: sinking ground, forest biomass and clearing, floods, landslides and earthquakes. Created by Deepa Kumari.">
+<meta property="og:title" content="OpenSAR Explorer">
+<meta property="og:description" content="Free satellite radar for ground motion, forests and disasters: through clouds, day and night.">
+<meta property="og:image" content="assets/img/flood_demo_maps.png">
+<meta name="theme-color" content="#0b2e4f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%230b2e4f'/%3E%3Cpath d='M14 40a18 18 0 0 1 36 0' fill='none' stroke='%2367c3e6' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M23 40a9 9 0 0 1 18 0' fill='none' stroke='%23f59e0b' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(assets/fonts/inter-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:500;font-display:swap;src:url(assets/fonts/inter-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(assets/fonts/inter-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:700;font-display:swap;src:url(assets/fonts/inter-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Plus Jakarta Sans";font-weight:700;font-display:swap;src:url(assets/fonts/plus-jakarta-sans-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Plus Jakarta Sans";font-weight:800;font-display:swap;src:url(assets/fonts/plus-jakarta-sans-latin-800-normal.woff2) format("woff2")}
+
+:root{
+  --page:#f6f8f7;--card:#ffffff;--ink:#17212b;--ink2:#4a5561;--muted:#6b7682;--line:#e1e6ea;
+  --navy:#0b2e4f;--navy2:#14324a;--sky:#67c3e6;
+  --motion:#1f5f8b;--motion-soft:#e8f1f8;--forest:#2a7a4f;--forest-soft:#e8f4ec;
+  --disaster:#c2410c;--disaster-soft:#fdf0e8;--amber:#f59e0b;
+  --shadow:0 1px 2px rgba(16,24,40,.05),0 8px 24px rgba(16,24,40,.06);
+  --radius:16px;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --page:#0d141b;--card:#141e28;--ink:#e8eef3;--ink2:#b5c0ca;--muted:#8794a1;--line:#24323f;
+    --motion-soft:#13283a;--forest-soft:#13291e;--disaster-soft:#2c1a10;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);
+  }
+}
+:root[data-theme="dark"]{
+  --page:#0d141b;--card:#141e28;--ink:#e8eef3;--ink2:#b5c0ca;--muted:#8794a1;--line:#24323f;
+  --motion-soft:#13283a;--forest-soft:#13291e;--disaster-soft:#2c1a10;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--page);color:var(--ink);font:400 16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:"Plus Jakarta Sans",Inter,sans-serif;letter-spacing:-.015em;line-height:1.15;margin:0}
+p{margin:0}
+a{color:inherit}
+img{max-width:100%;display:block}
+.wrap{max-width:1160px;margin:0 auto;padding:0 24px}
+@media (max-width:640px){.wrap{padding:0 16px}}
+
+/* ---------- navigation */
+.nav{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--page) 86%,transparent);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line)}
+.nav .wrap{display:flex;align-items:center;gap:24px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;font:800 1.05rem "Plus Jakarta Sans",sans-serif;text-decoration:none;color:var(--ink);
+  white-space:nowrap}
+.brand svg{width:30px;height:30px}
+.nav nav{display:flex;gap:22px;margin-left:auto}
+.nav nav a{text-decoration:none;color:var(--ink2);font-weight:500;font-size:.94rem}
+.nav nav a:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:11px 20px;font-weight:600;font-size:.95rem;white-space:nowrap;
+  text-decoration:none;border:1px solid transparent;transition:transform .15s ease,box-shadow .15s ease}
+.btn:hover{transform:translateY(-1px)}
+.btn-primary{background:var(--disaster);color:#fff;box-shadow:0 6px 18px rgba(194,65,12,.28)}
+.btn-ghost{border-color:rgba(255,255,255,.35);color:#fff}
+.btn-small{padding:8px 16px;font-size:.88rem}
+@media (max-width:860px){.nav nav{display:none}.theme-toggle{margin-left:auto}.nav .wrap{gap:12px}}
+@media (max-width:420px){.brand{font-size:.95rem}.brand svg{width:26px;height:26px}.nav .btn-small{padding:7px 13px;font-size:.84rem}}
+
+/* ---------- hero */
+.hero{position:relative;overflow:hidden;color:#fff;
+  background:radial-gradient(1200px 500px at 85% -10%,rgba(103,195,230,.28),transparent 60%),
+             radial-gradient(800px 420px at 10% 120%,rgba(194,65,12,.30),transparent 60%),
+             linear-gradient(160deg,#0b2e4f 0%,#123d5e 55%,#14324a 100%)}
+.hero .rings{position:absolute;right:-160px;top:50%;transform:translateY(-50%);width:760px;height:760px;opacity:.22;pointer-events:none}
+.hero .wrap{position:relative;padding-top:88px;padding-bottom:96px}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:.78rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--sky)}
+.hero h1{font-size:clamp(2.2rem,5.2vw,3.9rem);font-weight:800;max-width:15ch;margin:16px 0 18px}
+.hero h1 em{font-style:normal;color:var(--amber)}
+.hero .lead{font-size:clamp(1.02rem,1.6vw,1.2rem);color:#d6e4ee;max-width:58ch}
+.hero .ctas{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:38px}
+.chip{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);border-radius:999px;padding:7px 14px;
+  font-size:.86rem;color:#d6e4ee}
+.chip b{color:#fff;font-weight:600}
+
+/* ---------- sections */
+section{padding:88px 0}
+@media (max-width:640px){section{padding:64px 0}}
+.kicker{font-size:.78rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--disaster)}
+.section-head{max-width:720px;margin-bottom:40px}
+.section-head h2{font-size:clamp(1.7rem,3.2vw,2.4rem);font-weight:800;margin:10px 0 12px}
+.section-head p{color:var(--ink2);font-size:1.05rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+
+/* ---------- modules */
+.modules{display:grid;grid-template-columns:repeat(6,1fr);gap:20px}
+.module{grid-column:span 2;display:flex;flex-direction:column;overflow:hidden}
+.module.wide{grid-column:span 3}
+.module .shot{aspect-ratio:16/8;overflow:hidden;border-bottom:1px solid var(--line);background:#fff}
+.module .shot img{width:100%;height:100%;object-fit:cover;object-position:left center}
+.module .body{padding:20px 22px 24px;display:flex;flex-direction:column;gap:10px;flex:1}
+.tag{align-self:flex-start;font-size:.74rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border-radius:999px;
+  padding:4px 10px}
+.t-motion{background:var(--motion-soft);color:var(--motion)}
+.t-forest{background:var(--forest-soft);color:var(--forest)}
+.t-disaster{background:var(--disaster-soft);color:var(--disaster)}
+.module h3{font-size:1.22rem;font-weight:700}
+.module p{color:var(--ink2);font-size:.96rem}
+.module ul{margin:2px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.module li{position:relative;padding-left:22px;font-size:.92rem;color:var(--ink2)}
+.module li::before{content:"";position:absolute;left:2px;top:.55em;width:9px;height:9px;border-radius:50%;
+  background:currentColor;opacity:.25}
+@media (max-width:980px){.module,.module.wide{grid-column:span 3}}
+@media (max-width:640px){.modules{grid-template-columns:1fr}.module,.module.wide{grid-column:auto}}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .module .shot{background:#f6f8f7}}
+
+/* ---------- results */
+.results{background:var(--card);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.stat{padding:22px 22px 20px;border-radius:var(--radius);border:1px solid var(--line);background:var(--page)}
+.stat .num{font:800 clamp(1.8rem,3.4vw,2.5rem)/1.05 "Plus Jakarta Sans",sans-serif;letter-spacing:-.02em}
+.stat .num small{font-size:.5em;font-weight:700;margin-left:2px}
+.stat .what{font-weight:600;margin-top:8px}
+.stat .where{color:var(--muted);font-size:.88rem;margin-top:4px}
+.c-motion{color:var(--motion)}.c-forest{color:var(--forest)}.c-disaster{color:var(--disaster)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .c-motion{color:#7cb8e4}
+  :root:not([data-theme="light"]) .c-forest{color:#6fcf97}:root:not([data-theme="light"]) .c-disaster{color:#fb923c}}
+@media (max-width:980px){.stats{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:520px){.stats{grid-template-columns:1fr}}
+.honest{display:grid;grid-template-columns:1fr 1.3fr;gap:28px;margin-top:40px;padding:28px}
+.honest h3{font-size:1.25rem;margin-bottom:10px}
+.honest p{color:var(--ink2)}
+.fixes{width:100%;border-collapse:collapse;font-size:.9rem}
+.fixes td{padding:10px 8px;border-top:1px solid var(--line);vertical-align:top;color:var(--ink2)}
+.fixes td:first-child{color:var(--ink);font-weight:500;width:52%}
+.fixes tr:first-child td{border-top:none}
+@media (max-width:860px){.honest{grid-template-columns:1fr}}
+
+/* ---------- how / science */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.stepcard{padding:26px}
+.stepcard .n{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font:800 1.05rem "Plus Jakarta Sans",sans-serif;
+  background:var(--navy);color:#fff;margin-bottom:16px}
+.stepcard h3{font-size:1.12rem;margin-bottom:8px}
+.stepcard p{color:var(--ink2);font-size:.95rem}
+@media (max-width:860px){.steps{grid-template-columns:1fr}}
+.science{display:grid;grid-template-columns:1.05fr 1fr;gap:40px;align-items:center}
+.facts{display:grid;gap:14px}
+.fact{display:flex;gap:16px;padding:18px 20px}
+.fact .ic{flex:none;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-size:1.3rem;background:var(--motion-soft)}
+.fact h3{font-size:1.02rem;margin-bottom:4px}
+.fact p{color:var(--ink2);font-size:.93rem}
+.figure{overflow:hidden}
+.figure img{width:100%}
+.figure figcaption{padding:12px 16px;font-size:.86rem;color:var(--muted);border-top:1px solid var(--line)}
+@media (max-width:860px){.science{grid-template-columns:1fr}}
+
+/* ---------- audience, faq, about */
+.who{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.who .card{padding:20px}
+.who h3{font-size:1rem;margin:8px 0 6px}
+.who p{color:var(--ink2);font-size:.92rem}
+.who .em{font-size:1.5rem}
+@media (max-width:980px){.who{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:520px){.who{grid-template-columns:1fr}}
+.faq{display:grid;gap:12px;max-width:860px}
+details{padding:18px 22px}
+summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:16px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font-size:1.3rem;line-height:1;color:var(--muted)}
+details[open] summary::after{content:"–"}
+details p{color:var(--ink2);margin-top:10px;font-size:.96rem}
+.cta{background:linear-gradient(150deg,#0b2e4f,#14324a);color:#fff;border-radius:24px;padding:48px;display:flex;
+  flex-wrap:wrap;align-items:center;justify-content:space-between;gap:24px}
+.cta h2{font-size:clamp(1.5rem,3vw,2.1rem);font-weight:800;max-width:22ch}
+.cta p{color:#c8d7e3;margin-top:8px}
+@media (max-width:640px){.cta{padding:32px 22px}}
+
+footer{border-top:1px solid var(--line);padding:48px 0 40px;color:var(--ink2);font-size:.9rem}
+footer .cols{display:grid;grid-template-columns:1.2fr 1.6fr .8fr;gap:32px}
+footer h4{font:700 .78rem "Plus Jakarta Sans",sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+footer a{color:var(--ink2)}
+footer ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.fine{margin-top:28px;font-size:.82rem;color:var(--muted)}
+@media (max-width:860px){footer .cols{grid-template-columns:1fr}}
+.theme-toggle{flex:none;display:grid;place-items:center;background:none;border:1px solid var(--line);color:var(--ink2);
+  border-radius:999px;width:36px;height:36px;cursor:pointer}
+.theme-toggle svg{width:18px;height:18px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="OpenSAR Explorer home">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#0b2e4f"/><path d="M14 40a18 18 0 0 1 36 0" fill="none" stroke="#67c3e6" stroke-width="5" stroke-linecap="round"/><path d="M23 40a9 9 0 0 1 18 0" fill="none" stroke="#f59e0b" stroke-width="5" stroke-linecap="round"/></svg>
+      OpenSAR Explorer
+    </a>
+    <nav aria-label="Sections">
+      <a href="#tools">Tools</a><a href="#results">Real results</a><a href="#how">How it works</a>
+      <a href="#science">The science</a><a href="#faq">FAQ</a><a href="#about">About</a>
+    </nav>
+    <button class="theme-toggle" id="theme" aria-label="Switch light or dark theme" title="Light / dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+    <a class="btn btn-primary btn-small" href="https://opensar-explorer.streamlit.app" target="_blank" rel="noopener">Open the app</a>
+  </div>
+</header>
+
+<main id="top">
+<!-- ================================================================ hero -->
+<div class="hero">
+  <svg class="rings" viewBox="0 0 400 400" aria-hidden="true">
+    <g fill="none" stroke="#67c3e6" stroke-width="1.2">
+      <circle cx="200" cy="200" r="60"/><circle cx="200" cy="200" r="100"/><circle cx="200" cy="200" r="140"/>
+      <circle cx="200" cy="200" r="180"/></g>
+    <path d="M200 200 L380 120" stroke="#f59e0b" stroke-width="2"/>
+  </svg>
+  <div class="wrap">
+    <span class="eyebrow">Free satellite radar · India and beyond</span>
+    <h1>See the ground move, forests change and floods spread, <em>through any cloud</em>.</h1>
+    <p class="lead">OpenSAR Explorer turns free radar data from NASA–ISRO's NISAR and ESA's Sentinel-1 into maps and
+      plain-language reports anyone can read: sinking ground, forest biomass and clearing, floods, landslides and
+      earthquakes. Pick a place, press Run.</p>
+    <div class="ctas">
+      <a class="btn btn-primary" href="https://opensar-explorer.streamlit.app" target="_blank" rel="noopener">Open the free app →</a>
+      <a class="btn btn-ghost" href="#results">See real results</a>
+    </div>
+    <div class="chips">
+      <span class="chip"><b>L-band radar</b> sees through monsoon clouds</span>
+      <span class="chip"><b>Every 12 days</b>, day and night</span>
+      <span class="chip"><b>Demos</b> need no account</span>
+      <span class="chip"><b>Every result</b> checked against independent data</span>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ tools -->
+<section id="tools">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="kicker">Five tools, one app</span>
+      <h2>From millimetres of subsidence to a fifty-centimetre earthquake</h2>
+      <p>Each tool reads only the part of each satellite file over your area, so a run that would mean downloading
+        tens of gigabytes takes minutes in a web browser.</p>
+    </div>
+    <div class="modules">
+      <article class="card module wide">
+        <div class="shot"><img src="assets/img/demo_rate_maps.png" alt="Ground motion maps from two satellites side by side" loading="lazy"></div>
+        <div class="body">
+          <span class="tag t-motion">Ground motion</span>
+          <h3>Is the ground sinking?</h3>
+          <p>Millimetres per year of subsidence from groundwater pumping, mining or slow landslides, measured by NISAR and
+            Sentinel-1 and checked against each other and against GNSS stations.</p>
+          <ul><li>Two satellites compared, so you can see where they agree</li><li>Checked against GNSS stations and published studies</li></ul>
+        </div>
+      </article>
+      <article class="card module wide">
+        <div class="shot"><img src="assets/img/forest_demo_maps.png" alt="Forest biomass and forest loss maps" loading="lazy"></div>
+        <div class="body">
+          <span class="tag t-forest">Forests &amp; biomass</span>
+          <h3>How much forest, and where is it being cleared?</h3>
+          <p>Above-ground biomass (tonnes per hectare) from NISAR's L-band signal, which reaches into the canopy, and
+            fresh clearings dated image by image.</p>
+          <ul><li>Calibrated against ESA CCI Biomass, with an honest "at least" in dense forest</li><li>Clearings compared with Global Forest Change</li></ul>
+        </div>
+      </article>
+      <article class="card module">
+        <div class="shot"><img src="assets/img/flood_demo_maps.png" alt="Flood maps: driest image, largest flood and days flooded" loading="lazy"></div>
+        <div class="body">
+          <span class="tag t-disaster">Floods</span>
+          <h3>Where is the land under water?</h3>
+          <p>Flooded land on every pass, how long it stayed wet, and the people, cropland and homes in it.</p>
+          <ul><li>Checked against the 40-year JRC water record</li></ul>
+        </div>
+      </article>
+      <article class="card module">
+        <div class="shot"><img src="assets/img/landslide_demo_maps.png" alt="Landslide scars on slopes, before and after" loading="lazy"></div>
+        <div class="body">
+          <span class="tag t-disaster">Landslides</span>
+          <h3>Which slopes failed?</h3>
+          <p>Fresh scars where the vegetation signal fell on steep slopes after heavy rain, with people living nearby.</p>
+          <ul><li>Every run measures its own false-alarm rate</li></ul>
+        </div>
+      </article>
+      <article class="card module">
+        <div class="shot"><img src="assets/img/quake_demo_motion.png" alt="Ground shift across an earthquake and coherence" loading="lazy"></div>
+        <div class="body">
+          <span class="tag t-disaster">Earthquakes</span>
+          <h3>How far did the ground move?</h3>
+          <p>Ground shift in centimetres from NISAR interferograms, possible damage in towns, and triggered landslides.</p>
+          <ul><li>Events from the USGS catalogue</li></ul>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ results -->
+<section id="results" class="results">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="kicker">Tested on real data, November 2026</span>
+      <h2>What it found in India's 2026 monsoon, and beyond</h2>
+      <p>Every number below comes from a real run on NISAR data over the place named, recorded with its checks in the
+        project's <a href="https://github.com/Dkashkush/OpenSAR-Explorer/blob/claude/clever-ptolemy-0wvgd1/docs/real-data-results.md">real-data report</a>.</p>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="num c-disaster">243<small>km²</small></div><div class="what">under water at the flood peak</div>
+        <div class="where">Morigaon, Assam · 26 July 2026 · about 12,000 people live in land flooded at least once</div></div>
+      <div class="stat"><div class="num c-disaster">218<small>km²</small></div><div class="what">flooded in late July, gone by mid-August</div>
+        <div class="where">Kosi floodplain, Bihar · 29,000 ha of cropland under water at some point</div></div>
+      <div class="stat"><div class="num c-disaster">±50<small>cm</small></div><div class="what">ground shift across an M7.0 earthquake</div>
+        <div class="where">Eastern Tibet · 22 October 2026 · 2,650 km² moved 5 cm or more</div></div>
+      <div class="stat"><div class="num c-disaster">17</div><div class="what">fresh landslide scars, 4× the noise level</div>
+        <div class="where">Kullu, Himachal Pradesh · 2026 monsoon · largest 12 ha on a 40° slope</div></div>
+      <div class="stat"><div class="num c-forest">133<small>t/ha</small></div><div class="what">mean forest biomass, matching ESA's 131</div>
+        <div class="where">Wayanad, Western Ghats · NISAR against ESA CCI Biomass</div></div>
+      <div class="stat"><div class="num c-forest">803<small>ha</small></div><div class="what">forest cleared since 2021 that global maps had not recorded</div>
+        <div class="where">Dehing Patkai, Assam · 173 zones</div></div>
+      <div class="stat"><div class="num c-disaster">96<small>%</small></div><div class="what">of known water found on held-out ground</div>
+        <div class="where">Morigaon · while calling only 1.9 % of dry land wet</div></div>
+      <div class="stat"><div class="num c-motion">2</div><div class="what">satellites compared over every ground-motion area</div>
+        <div class="where">Mexico City, Central Valley, Tehran · checked against GNSS stations</div></div>
+    </div>
+
+    <div class="card honest">
+      <div>
+        <h3>Built in the open, corrected by real data</h3>
+        <p>Synthetic tests are easy to pass. Each real run was read critically, and when a result looked wrong the
+          method was fixed, re-run and the change recorded. The app tells you how sure it is: every flood map reports
+          its accuracy on ground it did not learn from, every landslide run its false-alarm rate.</p>
+      </div>
+      <table class="fixes" aria-label="Problems found in real runs and how they were fixed">
+        <tr><td>Snow and frozen ground made 3,216 false landslide scars in Tibet</td><td>Each slope is compared with the change around it</td></tr>
+        <tr><td>An earthquake's 50 cm was folded into ±5 cm</td><td>Separately unwrapped pieces kept as they are across a rupture</td></tr>
+        <tr><td>Growing crops were mistaken for flooded forest</td><td>Double bounce must outpace crop growth; paddies left out</td></tr>
+        <tr><td>A strict water level hid a real flood</td><td>Water level learned from the drier images only</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ how -->
+<section id="how">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="kicker">How it works</span>
+      <h2>Three steps, no installation</h2>
+    </div>
+    <div class="steps">
+      <div class="card stepcard"><div class="n">1</div><h3>Choose a place</h3>
+        <p>Pick an example, search a town, or draw a box on the map. Demos run on made-up places written in the real
+          satellite file formats, with no account needed.</p></div>
+      <div class="card stepcard"><div class="n">2</div><h3>Press Run</h3>
+        <p>The app finds the right satellite images, reads only your area, and checks every result against independent
+          data: GNSS stations, water records, forest maps or a no-event test.</p></div>
+      <div class="card stepcard"><div class="n">3</div><h3>Read the report</h3>
+        <p>A plain-language summary, interactive maps, and downloads for GIS software (GeoTIFF, GeoJSON, CSV), plus a
+          full HTML report that opens in any browser.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ science -->
+<section id="science" style="padding-top:0">
+  <div class="wrap science">
+    <div>
+      <div class="section-head" style="margin-bottom:24px">
+        <span class="kicker">The science</span>
+        <h2>Why radar, and why NISAR</h2>
+        <p>NISAR, launched in 2025 by NASA and ISRO, maps almost all of Earth's land every 12 days with a 24 cm
+          (L-band) radar wave, and its data are free.</p>
+      </div>
+      <div class="facts">
+        <div class="card fact"><div class="ic">☁️</div><div><h3>Through cloud, day and night</h3>
+          <p>Radar brings its own light. Monsoon cloud, which hides floods and landslides from optical satellites, is transparent to it.</p></div></div>
+        <div class="card fact"><div class="ic">🌳</div><div><h3>Into the canopy</h3>
+          <p>The long L-band wave reaches trunks and branches, so it measures forest biomass and sees water standing under trees.</p></div></div>
+        <div class="card fact"><div class="ic">📏</div><div><h3>Millimetres of movement</h3>
+          <p>Comparing the echo's phase between passes (InSAR) measures ground moving toward or away from the satellite, millimetre by millimetre.</p></div></div>
+      </div>
+    </div>
+    <figure class="card figure">
+      <img src="assets/img/quake_demo_motion.png" alt="Ground shift and coherence across a synthetic earthquake" loading="lazy">
+      <figcaption>Demo: ground shift across an earthquake (left) and the coherence that shows where the surface changed (right).</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ================================================================ who -->
+<section id="who" style="padding-top:0">
+  <div class="wrap">
+    <div class="section-head"><span class="kicker">Who it is for</span><h2>Built for people who need answers, not raw data</h2></div>
+    <div class="who">
+      <div class="card"><div class="em">🎓</div><h3>Students and researchers</h3><p>Learn radar remote sensing on real data, and reproduce every result.</p></div>
+      <div class="card"><div class="em">🏛️</div><h3>District and state teams</h3><p>Flood extent, landslide scars and subsidence for planning, with honest uncertainty.</p></div>
+      <div class="card"><div class="em">🌱</div><h3>Conservation groups</h3><p>Forest biomass and fresh clearings, dated image by image.</p></div>
+      <div class="card"><div class="em">📰</div><h3>Journalists</h3><p>Plain-language summaries and maps you can cite, with data credits included.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ faq -->
+<section id="faq" style="padding-top:0">
+  <div class="wrap">
+    <div class="section-head"><span class="kicker">Questions</span><h2>Frequently asked</h2></div>
+    <div class="faq">
+      <details class="card"><summary>Is it free?</summary><p>Yes. The app and the satellite data are free. Real runs need a free NASA Earthdata account; the demos need nothing.</p></details>
+      <details class="card"><summary>Can it warn me about a flood, landslide or earthquake?</summary><p>No. Satellites pass every few days, so the maps show what happened at each pass, after the fact. For warnings follow IMD, CWC, GSI, NCS, NDMA and your state disaster management authority.</p></details>
+      <details class="card"><summary>How accurate is it?</summary><p>Every tool checks itself: flood maps against the 40-year JRC water record on ground they did not learn from, landslide runs with a no-event test, ground motion against GNSS stations and a second satellite, biomass against ESA CCI Biomass. The report states the result of each check.</p></details>
+      <details class="card"><summary>Which places does it cover?</summary><p>Anywhere NISAR or Sentinel-1 images. The examples are Indian: Assam and Bihar floodplains, Western Ghats and Himalayan slopes, forests from Chhattisgarh to Mizoram. NISAR images over India start in June 2026.</p></details>
+      <details class="card"><summary>Can I use the results in my work?</summary><p>Yes, with credit to OpenSAR Explorer and the data providers listed in each report. Results are research estimates: verify them with field observations before any safety decision.</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ cta -->
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="cta">
+      <div><h2>Try it now. The demos take under a minute.</h2><p>No account, no installation: open the app and press Run.</p></div>
+      <a class="btn btn-primary" href="https://opensar-explorer.streamlit.app" target="_blank" rel="noopener">Open OpenSAR Explorer →</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<!-- ================================================================ footer -->
+<footer id="about">
+  <div class="wrap">
+    <div class="cols">
+      <div>
+        <h4>About</h4>
+        <p><b>OpenSAR Explorer</b> is created by <b>Deepa Kumari</b>, an independent tool not affiliated with NASA, ISRO,
+          ESA, ASF or USGS. Results are research estimates: verify before making decisions.</p>
+      </div>
+      <div>
+        <h4>Data</h4>
+        <p>NISAR (NASA/ISRO) and Copernicus Sentinel-1 (ESA) via the Alaska Satellite Facility; GNSS from the Nevada
+          Geodetic Laboratory; ESA WorldCover, ESA CCI Biomass and Hansen/UMD/Google/USGS/NASA Global Forest Change;
+          JRC Global Surface Water (Copernicus); HRSL population (Meta and CIESIN); Copernicus DEM (ESA); USGS earthquake
+          catalogue; base maps © OpenStreetMap contributors and Esri.</p>
+      </div>
+      <div>
+        <h4>Links</h4>
+        <ul>
+          <li><a href="https://opensar-explorer.streamlit.app" target="_blank" rel="noopener">Open the app</a></li>
+          <li><a href="https://github.com/Dkashkush/OpenSAR-Explorer" target="_blank" rel="noopener">Source code</a></li>
+          <li><a href="https://github.com/Dkashkush/OpenSAR-Explorer/blob/claude/clever-ptolemy-0wvgd1/docs/real-data-results.md" target="_blank" rel="noopener">Real-data results</a></li>
+          <li><a href="https://github.com/Dkashkush/OpenSAR-Explorer/blob/claude/clever-ptolemy-0wvgd1/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">Data credits</a></li>
+        </ul>
+      </div>
+    </div>
+    <p class="fine">© 2026 Deepa Kumari. All rights reserved.</p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var root = document.documentElement, key = "opensar-theme";
+  try { var saved = localStorage.getItem(key); if (saved) root.setAttribute("data-theme", saved); } catch (e) {}
+  document.getElementById("theme").addEventListener("click", function () {
+    var dark = root.getAttribute("data-theme") === "dark" ||
+      (!root.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    var next = dark ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem(key, next); } catch (e) {}
+  });
+})();
+</script>
+</body>
+</html>
