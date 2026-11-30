@@ -97,7 +97,9 @@ def show_flood_results(r):
     stt = r.stats
     m = st.columns(5)
     m[0].metric("Flooded at least once", f"{stt.get('flood_max_km2', 0):,.1f} km²")
-    m[1].metric("Largest flood", stt.get("peak_date", "none"))
+    peak = r.dates[r.peak_index] if r.peak_index is not None and stt.get("flood_max_km2") else None
+    m[1].metric(f"Largest flood ({peak:%Y})" if peak else "Largest flood", f"{peak:%d %b}" if peak else "none",
+                help=f"Image with the most flooded land: {peak}" if peak else None)
     m[2].metric("People living there", f"{stt['people_max']:,.0f}" if stt.get("people_max") is not None else "n/a",
                 help="From the HRSL population map: where people live, not who was there on the day.")
     m[3].metric("Cropland flooded", f"{stt['cropland_max_ha']:,.0f} ha" if stt.get("cropland_max_ha") is not None

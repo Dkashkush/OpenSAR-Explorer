@@ -142,7 +142,7 @@ def test_flood_results_page(tmp_path):
     at.run()
     assert not at.exception, at.exception
     labels = {m.label: m.value for m in at.metric}
-    assert labels["Flooded at least once"].endswith("km²") and labels["Largest flood"].startswith("2026-")
+    assert labels["Flooded at least once"].endswith("km²") and labels["Largest flood (2026)"] in ("26 Jul", "07 Aug")
 
 
 def _disaster_page():
