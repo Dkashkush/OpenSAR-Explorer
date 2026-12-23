@@ -1,548 +1,250 @@
 <!doctype html>
+<!-- Copyright (c) 2026 Deepa Kumari. All rights reserved. See LICENSE. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OpenSAR Explorer: the monsoon hides the flood, radar doesn't</title>
-<meta name="description" content="Free satellite radar that maps sinking ground, forests, floods, landslides and earthquakes through cloud, day and night. NISAR and Sentinel-1 data, made readable. Created by Deepa Kumari.">
+<title>OpenSAR Explorer: the monsoon hides the flood, radar doesn’t</title>
+<meta name="description" content="Free satellite radar maps of floods, landslides, earthquakes, sinking ground and forests, through cloud and at night. Reads NISAR and Sentinel-1 for you. Created by Deepa Kumari.">
+<link rel="canonical" href="https://dkashkush.github.io/OpenSAR-Explorer/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://dkashkush.github.io/OpenSAR-Explorer/">
 <meta property="og:title" content="OpenSAR Explorer">
-<meta property="og:description" content="The monsoon hides the flood. Radar doesn't. Free satellite radar for ground motion, forests and disasters.">
-<meta name="theme-color" content="#f6f3ec">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2313324b'/%3E%3Cpath d='M10 44 L30 14 L54 44' fill='none' stroke='%23e9692c' stroke-width='5' stroke-linejoin='round'/%3E%3Cpath d='M10 50h44' stroke='%2379c6c0' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-<style>
-@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(assets/fonts/inter-latin-400-normal.woff2) format("woff2")}
-@font-face{font-family:Inter;font-weight:500;font-display:swap;src:url(assets/fonts/inter-latin-500-normal.woff2) format("woff2")}
-@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(assets/fonts/inter-latin-600-normal.woff2) format("woff2")}
-@font-face{font-family:Inter;font-weight:700;font-display:swap;src:url(assets/fonts/inter-latin-700-normal.woff2) format("woff2")}
-@font-face{font-family:Jakarta;font-weight:700;font-display:swap;src:url(assets/fonts/plus-jakarta-sans-latin-700-normal.woff2) format("woff2")}
-@font-face{font-family:Jakarta;font-weight:800;font-display:swap;src:url(assets/fonts/plus-jakarta-sans-latin-800-normal.woff2) format("woff2")}
-
-:root{
-  --paper:#f6f3ec;--paper2:#efeadf;--card:#fffdf8;--ink:#13324b;--ink2:#47586a;--muted:#7b8794;--rule:#ddd5c5;--contour:#e4dccb;
-  --orange:#e9692c;--teal:#2f8f88;--teal-soft:#d8eeea;--orange-soft:#fbe4d6;--forest:#3f7d4e;--forest-soft:#e1efe1;--motion:#2c6aa0;--motion-soft:#dde9f4;
-  --f-head:Jakarta,Inter,system-ui,sans-serif;--f-body:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
-  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
-}
-@media (prefers-color-scheme:dark){
-  :root{--paper:#0f1a24;--paper2:#132230;--card:#162736;--ink:#eef2f4;--ink2:#b3c1cc;--muted:#8796a3;--rule:#26394a;--contour:#1b2c3b;
-    --teal-soft:#123a38;--orange-soft:#3a2214;--forest-soft:#17301f;--motion-soft:#152c40}
-}
-*{box-sizing:border-box}
-html{scroll-behavior:smooth;scroll-padding-top:68px}
-body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.6 var(--f-body);-webkit-font-smoothing:antialiased}
-h1,h2,h3{font-family:var(--f-head);margin:0;letter-spacing:-.02em;line-height:1.08}
-p{margin:0}
-a{color:inherit}
-.wrap{max-width:1200px;margin:0 auto;padding:0 32px}
-@media (max-width:640px){.wrap{padding:0 16px}}
-.mono{font-family:var(--f-mono)}
-.coord{font:500 .74rem var(--f-mono);letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
-.coord b{color:var(--orange);font-weight:700}
-
-/* -------------------------------------------------- top bar */
-.bar{position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--paper) 90%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--rule)}
-.bar .wrap{display:flex;align-items:center;gap:28px;height:60px}
-.logo{display:flex;align-items:center;gap:10px;text-decoration:none;font:800 1.02rem var(--f-head);white-space:nowrap}
-.logo svg{width:28px;height:28px}
-.bar nav{display:flex;gap:4px;margin-left:auto}
-.bar nav a{text-decoration:none;font-size:.9rem;color:var(--ink2);padding:6px 12px;border-radius:8px}
-.bar nav a:hover{background:var(--paper2);color:var(--ink)}
-.go{display:inline-flex;align-items:center;gap:8px;background:var(--orange);color:#fff;text-decoration:none;font-weight:600;font-size:.92rem;
-  padding:10px 18px;border-radius:10px;white-space:nowrap;box-shadow:0 2px 0 #b84d1b}
-.go:hover{filter:brightness(1.05)}
-.go.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
-@media (max-width:900px){.bar nav{display:none}.bar .go{margin-left:auto}}
-.progress{position:fixed;top:60px;left:0;height:3px;background:repeating-linear-gradient(90deg,var(--orange) 0 10px,transparent 10px 16px);z-index:41;width:0}
-
-/* -------------------------------------------------- hero */
-.hero{position:relative;overflow:hidden;padding:56px 0 40px}
-.hero .contours{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.hero .wrap{position:relative}
-.hero-top{display:grid;grid-template-columns:1.3fr .9fr;gap:40px;align-items:end}
-@media (max-width:920px){.hero-top{grid-template-columns:1fr;gap:20px}}
-.hero h1{font-size:clamp(2.5rem,6.2vw,5rem);font-weight:800;margin:14px 0 0}
-.hero h1 span{color:var(--orange)}
-.hero .lead{font-size:1.08rem;color:var(--ink2);max-width:48ch}
-.hero .ctas{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
-
-/* swath: the curtain comparison */
-.swath{margin-top:40px;background:var(--card);border:1px solid var(--rule);border-radius:18px;padding:14px;box-shadow:0 20px 50px -30px rgba(19,50,75,.35)}
-.swath-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:2px 6px 12px}
-.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:.84rem;color:var(--ink2)}
-.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px}
-.view{position:relative;aspect-ratio:12/5;border-radius:12px;overflow:hidden;cursor:ew-resize;touch-action:pan-y;user-select:none;background:#222}
-.view canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;object-fit:cover}
-@media (max-width:640px){.view{aspect-ratio:4/3}.tagv{font-size:.64rem;padding:4px 7px;top:8px}.tagv.l{left:8px}.tagv.r{right:8px}}
-#opt{clip-path:inset(0 calc(100% - var(--cut,50%)) 0 0)}
-.handle{position:absolute;top:0;bottom:0;left:var(--cut,50%);width:0;pointer-events:none}
-.handle::before{content:"";position:absolute;top:0;bottom:0;left:-1px;width:2px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
-.handle span{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;background:#fff;
-  box-shadow:0 4px 14px rgba(0,0,0,.3);display:grid;place-items:center;font:700 .9rem var(--f-mono);color:var(--ink)}
-.tagv{position:absolute;top:12px;padding:5px 10px;border-radius:8px;font:500 .74rem var(--f-mono);letter-spacing:.04em;color:#fff;background:rgba(10,20,30,.62);pointer-events:none}
-.tagv.l{left:12px}.tagv.r{right:12px}
-.passes{display:grid;grid-template-columns:repeat(13,1fr);gap:6px;margin-top:12px}
-.pass{border:1px solid var(--rule);background:var(--paper);border-radius:10px;padding:8px 4px 6px;cursor:pointer;text-align:center;font:500 .72rem var(--f-mono);color:var(--ink2);
-  display:flex;flex-direction:column;align-items:center;gap:6px}
-.pass .b{width:60%;background:var(--teal);border-radius:3px 3px 0 0;opacity:.5}
-.pass .col{height:34px;display:flex;align-items:flex-end;justify-content:center;width:100%}
-.pass[aria-pressed="true"]{border-color:var(--orange);background:var(--orange-soft);color:var(--ink)}
-.pass[aria-pressed="true"] .b{background:var(--orange);opacity:1}
-@media (max-width:760px){.passes{grid-template-columns:repeat(7,1fr)}.pass:nth-child(2n){display:none}}
-.status{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:12px 6px 2px;font:500 .84rem var(--f-mono);color:var(--ink2)}
-.status b{color:var(--ink)}
-.status .say{font-family:var(--f-body);font-weight:500}
-
-/* -------------------------------------------------- sections */
-.sec{padding:96px 0;border-top:1px solid var(--rule)}
-@media (max-width:640px){.sec{padding:64px 0}}
-.sec-head{display:grid;grid-template-columns:220px 1fr;gap:32px;margin-bottom:44px}
-.sec-head h2{font-size:clamp(1.9rem,3.8vw,3rem);font-weight:800;max-width:22ch}
-.sec-head p{color:var(--ink2);font-size:1.05rem;max-width:62ch;margin-top:14px}
-@media (max-width:860px){.sec-head{grid-template-columns:1fr;gap:10px}}
-
-/* atlas contents */
-.atlas{border-top:2px solid var(--ink)}
-.entry{display:grid;grid-template-columns:70px 1fr 1.5fr 290px;gap:24px;align-items:center;padding:24px 4px;border-bottom:1px solid var(--rule);
-  transition:background .2s}
-.entry:hover{background:var(--paper2)}
-.entry .no{font:700 1.5rem var(--f-mono);color:var(--muted)}
-.entry h3{font-size:1.4rem;display:flex;align-items:center;gap:12px}
-.entry h3 i{width:12px;height:12px;border-radius:50%;flex:none}
-.entry p{color:var(--ink2);font-size:.95rem}
-.entry .val{text-align:right}
-.entry .val b{display:block;font:800 1.8rem var(--f-head);letter-spacing:-.02em}
-.entry .val span{font:400 .74rem var(--f-mono);color:var(--muted)}
-@media (max-width:900px){.entry{grid-template-columns:48px 1fr;gap:6px 16px}.entry p,.entry .val{grid-column:2}.entry .val{text-align:left}}
-
-/* field log: monsoon curves */
-.curves{display:grid;grid-template-columns:1fr 1fr;gap:22px}
-.panel{background:var(--card);border:1px solid var(--rule);border-radius:16px;padding:22px}
-.panel h3{font-size:1.2rem}
-.panel .coord{margin-top:4px;display:block}
-.panel svg{width:100%;height:auto;display:block;margin-top:14px}
-.facts{display:flex;gap:26px;flex-wrap:wrap;margin-top:12px;border-top:1px dashed var(--rule);padding-top:14px}
-.facts div{font-size:.82rem;color:var(--ink2)}
-.facts b{display:block;font:800 1.45rem var(--f-head);color:var(--ink);letter-spacing:-.02em}
-@media (max-width:880px){.curves{grid-template-columns:1fr}}
-
-/* fringe band */
-.band{margin-top:22px;display:grid;grid-template-columns:1.4fr 1fr;gap:22px}
-.fringe{position:relative;border-radius:16px;overflow:hidden;min-height:220px;border:1px solid var(--rule)}
-.fringe canvas{position:absolute;inset:0;width:100%;height:100%}
-.fringe .tagv{left:12px}
-@media (max-width:880px){.band{grid-template-columns:1fr}}
-
-/* notebook: what changed */
-.notebook{background:var(--card);border:1px solid var(--rule);border-radius:16px;overflow:hidden;border-left:4px double var(--orange)}
-.note-row{display:grid;grid-template-columns:28px 1fr 28px 1fr;gap:12px;align-items:start;padding:15px 22px;font-size:.95rem;border-top:1px solid var(--rule)}
-.note-row:first-child{border-top:0}
-.note-row .x{color:var(--orange);font:700 1rem var(--f-mono)}
-.note-row .ok{color:var(--teal);font:700 1rem var(--f-mono)}
-.note-row div:nth-child(4){color:var(--ink2)}
-@media (max-width:760px){.note-row{grid-template-columns:24px 1fr}.note-row .ok,.note-row div:nth-child(4){grid-column:auto}}
-.trust{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:22px}
-.trust div{border-left:3px solid var(--teal);padding:4px 0 4px 14px}
-.trust b{display:block;font:800 1.9rem var(--f-head);letter-spacing:-.02em}
-.trust span{font-size:.88rem;color:var(--ink2)}
-@media (max-width:860px){.trust{grid-template-columns:1fr 1fr}}
-
-/* how + why */
-.route{display:grid;grid-template-columns:repeat(3,1fr);gap:0;position:relative}
-.route::before{content:"";position:absolute;top:21px;left:6%;right:6%;border-top:2px dashed var(--rule)}
-.stop{position:relative;padding:0 18px}
-.stop .pin{width:44px;height:44px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--ink);display:grid;place-items:center;margin-bottom:18px}
-.stop .pin b{transform:rotate(45deg);color:#fff;font:700 .95rem var(--f-mono)}
-.stop h3{font-size:1.25rem;margin-bottom:6px}
-.stop p{color:var(--ink2);font-size:.95rem}
-@media (max-width:820px){.route{grid-template-columns:1fr;gap:28px}.route::before{display:none}}
-.why{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
-.why div{background:var(--card);border:1px solid var(--rule);border-radius:16px;padding:22px}
-.why .em{font-size:1.5rem}
-.why h3{font-size:1.15rem;margin:10px 0 6px}
-.why p{color:var(--ink2);font-size:.94rem}
-@media (max-width:820px){.why{grid-template-columns:1fr}}
-
-/* faq */
-.qa{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.qa details{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:16px 20px}
-.qa summary{cursor:pointer;list-style:none;font-weight:600;display:flex;justify-content:space-between;gap:16px}
-.qa summary::-webkit-details-marker{display:none}
-.qa summary::after{content:"↓";font-family:var(--f-mono);color:var(--muted)}
-.qa details[open] summary::after{content:"↑"}
-.qa p{color:var(--ink2);margin-top:8px;font-size:.94rem}
-@media (max-width:820px){.qa{grid-template-columns:1fr}}
-
-/* end + footer */
-.end{background:var(--ink);color:#fff;border-radius:22px;padding:52px;display:grid;grid-template-columns:1.3fr auto;gap:24px;align-items:center;position:relative;overflow:hidden}
-.end h2{font-size:clamp(1.8rem,3.6vw,2.8rem);font-weight:800}
-.end p{color:#c9d6e0;margin-top:10px}
-.end .contours{position:absolute;inset:0;width:100%;height:100%;opacity:.18;pointer-events:none}
-@media (max-width:760px){.end{grid-template-columns:1fr;padding:34px 22px}}
-footer{padding:56px 0 40px;font-size:.88rem;color:var(--ink2)}
-footer .cols{display:grid;grid-template-columns:1.1fr 1.7fr .8fr;gap:32px}
-footer h4{margin:0 0 10px;font:500 .72rem var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
-footer ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-footer .fine{margin-top:26px;font-size:.8rem;color:var(--muted);border-top:1px solid var(--rule);padding-top:18px}
-@media (max-width:860px){footer .cols{grid-template-columns:1fr}}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.entry{transition:none}}
-</style>
+<meta property="og:description" content="The monsoon hides the flood. Radar doesn’t. Free satellite radar maps for anyone.">
+<meta property="og:image" content="https://dkashkush.github.io/OpenSAR-Explorer/assets/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/newsreader-display-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
-<div class="progress" id="progress" aria-hidden="true"></div>
+<a class="skip" href="#season">Skip to the content</a>
+<header class="bar"><div class="in">
+  <a class="logo" href="./"><img src="assets/img/icon.svg" alt="" width="30" height="30">OpenSAR Explorer</a>
+  <nav aria-label="Main"><a href="#season">The 2026 season</a><a href="#tools">What it maps</a><a href="#sure">How sure</a><a href="demos.html">Demos</a><a href="#questions">Questions</a></nav>
+  <a class="btn ink" href="https://opensar-explorer.streamlit.app">Open the app</a>
+</div></header>
 
-<header class="bar">
-  <div class="wrap">
-    <a class="logo" href="#top" aria-label="OpenSAR Explorer home">
-      <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#13324b"/><path d="M10 44 L30 14 L54 44" fill="none" stroke="#e9692c" stroke-width="5" stroke-linejoin="round"/><path d="M10 50h44" stroke="#79c6c0" stroke-width="5" stroke-linecap="round"/></svg>
-      OpenSAR Explorer
-    </a>
-    <nav aria-label="Sections"><a href="#atlas">Tools</a><a href="#log">2026 field log</a><a href="#trust">How sure</a><a href="#route">How it works</a><a href="#qa">Questions</a></nav>
-    <a class="go" href="https://opensar-explorer.streamlit.app" target="_blank" rel="noopener">Open the app</a>
+<main>
+<!-- ============================================================ opening -->
+<section class="open" id="open" aria-labelledby="h1">
+  <img class="sky" src="assets/img/morigaon_cloud.webp" srcset="assets/img/morigaon_cloud_small.webp 1100w, assets/img/morigaon_cloud.webp 2000w" sizes="(max-width:900px) 200vw, 100vw" alt="Monsoon cloud over Morigaon, Assam, on 14 July 2026, seen from space" fetchpriority="high">
+  <div class="say">
+    <h1 id="h1">The monsoon hides the flood. Radar doesn’t.</h1>
+    <p>OpenSAR Explorer turns free satellite radar into maps of floods, landslides, earthquakes, sinking ground and forests. It works through cloud, day and night, for any place you pick.</p>
+    <div class="btns"><a class="btn" href="https://opensar-explorer.streamlit.app">Open the free app</a><a class="btn line" href="demos.html">See the demos</a></div>
   </div>
-</header>
-
-<main id="top">
-<!-- ===================================================== hero -->
-<section class="hero" aria-labelledby="h1">
-  <svg class="contours" id="contours" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
-  <div class="wrap">
-    <div class="hero-top">
-      <div>
-        <span class="coord"><b>●</b> 26.25° N · 92.30° E · Morigaon, Assam · 26 Jul 2026</span>
-        <h1 id="h1">The monsoon hides the flood. <span>Radar doesn't.</span></h1>
-      </div>
-      <div>
-        <p class="lead">OpenSAR Explorer reads free radar from NASA–ISRO's NISAR and ESA's Sentinel-1 and turns it into maps
-          anyone can use: floods, landslides, earthquakes, sinking ground and forests, through any cloud, day and night.</p>
-        <div class="ctas">
-          <a class="go" href="https://opensar-explorer.streamlit.app" target="_blank" rel="noopener">Open the free app →</a>
-          <a class="go ghost" href="#log">See the 2026 field log</a>
-        </div>
-      </div>
+  <p class="when"><b>14 July 2026, by camera.</b> A tenth of the ground is visible.</p>
+  <div class="flood" id="flood">
+    <img src="assets/img/morigaon_flood.webp" srcset="assets/img/morigaon_flood_small.webp 1100w, assets/img/morigaon_flood.webp 2000w" sizes="(max-width:900px) 200vw, 100vw" alt="The same land on 13 August 2026: fields under water, shown in blue, around a forested hill and two winding rivers" draggable="false" fetchpriority="high">
+    <div class="fact">
+      <p><strong>243 km²</strong><b>of land flooded around Morigaon, Assam, on 26 July 2026.</b> NISAR’s radar measured it through the cloud.</p>
+      <p><i class="key"></i>Water, on a camera photograph from 13 August: the first clear view in almost seven weeks.</p>
     </div>
+  </div>
+  <div class="grip" id="grip" role="slider" tabindex="0" aria-label="Edge of the cloud: drag to uncover the flood" aria-valuemin="0" aria-valuemax="100" aria-valuenow="52">
+    <span><svg viewBox="0 0 24 24" fill="none" stroke="#10212e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg></span>
+  </div>
+</section>
+<p class="undernote small soft"><i class="key"></i>Water, on a camera photograph from 13 August: the first clear view in almost seven weeks. Drag the edge of the cloud.</p>
 
-    <div class="swath" aria-label="Interactive comparison: what a camera and what radar saw over Morigaon in 2026">
-      <div class="swath-head">
-        <span class="coord">NISAR pass over Morigaon · drag the line to lift the cloud</span>
-        <div class="legend"><span><i style="background:#f2f4f6;border:1px solid #ccc"></i>Monsoon cloud</span><span><i style="background:#1d2a33;border:1px solid #6b7884"></i>Water (radar)</span><span><i style="background:#9aa7ae"></i>Land (radar)</span></div>
-      </div>
-      <div class="view" id="view" style="--cut:50%">
-        <canvas id="rad" width="480" height="200"></canvas>
-        <canvas id="opt" width="480" height="200"></canvas>
-        <span class="tagv l">What a camera sees</span><span class="tagv r">What radar sees</span>
-        <div class="handle"><span>⇆</span></div>
-      </div>
-      <div class="passes" id="passes" role="group" aria-label="Choose a NISAR pass"></div>
-      <div class="status"><span><b id="st-date">26 Jul 2026</b> · track 91</span><span><b id="st-km">243 km²</b> flooded</span><span>cloud <b id="st-cloud">92%</b></span><span class="say" id="st-say">Hidden from cameras, plain to radar.</span></div>
+<!-- ============================================================ the season -->
+<section class="sec" id="season" aria-labelledby="h-season"><div class="in">
+  <h2 id="h-season">The flood peaked under a closed sky</h2>
+  <p class="lead">Morigaon, on the Brahmaputra floodplain, June to November 2026. The blue shape is water, measured by NISAR’s radar on 13 passes. The strip below it is the same season by camera: one picture put together from 46 photographs, each stripe taken on its own date.</p>
+  <figure class="chart">
+    <div class="keys"><span><i style="background:var(--water)"></i>Flooded land (radar)</span><span><i style="background:var(--river)"></i>Rivers and lakes (radar)</span><span><i style="border-radius:50%;border:2px solid var(--ink)"></i>All water, by camera, when the sky was clear</span></div>
+    <div class="plot" id="plot" tabindex="0" role="group" aria-label="Chart of water at Morigaon from June to November 2026. Use the left and right arrow keys to read each date.">
+      <svg id="svg" role="img" aria-label="Flooded land rises from 26 square kilometres on 20 June to 243 on 26 July and falls to nothing by November"></svg>
+      <div class="months" id="months"></div>
+      <img src="assets/img/season.webp" width="2006" height="501" loading="lazy" alt="46 vertical stripes, each a photograph of the same land on a different date: almost all white cloud from June to early September, then green and brown land">
+      <div class="hair" id="hair" hidden></div><div class="tip" id="tip" hidden></div>
     </div>
+    <details class="more"><summary>The numbers behind this chart</summary><div class="scroll"><table id="numbers"></table></div>
+      <p class="small soft" style="margin-top:14px;max-width:62em">“Ground visible” is what Sentinel-2’s own scene classification calls neither cloud, haze nor cloud shadow. The camera’s water is the land where green light outshines short-wave infrared, counted only on haze-free photographs that saw three quarters of the ground. In October and November the camera counts 25 to 50 km² more than the radar.</p></details>
+  </figure>
+  <div class="trio">
+    <p><strong>11 in a row</strong>camera passes from 29 June to 8 August saw at most a fifth of the ground. NISAR passed three times in those weeks and measured the water each time.</p>
+    <p><strong>255 km²</strong>of water in all, by camera, when the sky opened on 13 August. The radar read 256 km² six days later.</p>
+    <p><strong>12,040 people</strong>live on land that was under water at least once that season, by the HRSL population map.</p>
+  </div>
+</div></section>
+
+<!-- ============================================================ tools -->
+<section class="sec" id="tools" aria-labelledby="h-tools" style="padding-top:0"><div class="in">
+  <h2 id="h-tools">Five questions you can ask of any place</h2>
+  <p class="lead">Pick a place and press Run. Each picture below is a real photograph from space, and each number comes from a real run of the app.</p>
+  <div class="plates">
+    <a class="plate" href="https://opensar-explorer.streamlit.app/disasters?hazard=flood">
+      <div class="pic"><img src="assets/img/plate_floods.webp" width="1200" height="800" loading="lazy" alt="The Kosi river, braided between pale sand bars, and the green plain near Supaul, Bihar, on 23 October 2026"><strong>218 km²</strong></div>
+      <h3>Where is the water, and who lives there?</h3>
+      <p class="where">Flooded on the Kosi plain, Bihar, on 26 July 2026</p>
+      <p>Floods, pass by pass: how far the water spread, how long it stayed, how many people and how much cropland it touched.</p></a>
+    <a class="plate" href="https://opensar-explorer.streamlit.app/disasters?hazard=landslide">
+      <div class="pic"><img src="assets/img/plate_landslides.webp" width="1200" height="821" loading="lazy" alt="Forested hills of Wayanad, Kerala, on 1 December 2026, with the pale track of the July 2024 landslide running through them"><strong>No new scar</strong></div>
+      <h3>Which slopes gave way?</h3>
+      <p class="where">On 99.5 km² of steep slopes at Wayanad, Kerala, in the 2026 monsoon</p>
+      <p>Landslides on forested slopes, each run tested for false alarms. The pale line in the picture is the slide of July 2024, still bare.</p></a>
+    <a class="plate" href="https://opensar-explorer.streamlit.app/disasters?hazard=earthquake">
+      <div class="pic"><img src="assets/img/plate_earthquakes.webp" width="1200" height="816" loading="lazy" alt="Snow-covered ranges and brown valleys of eastern Tibet on 27 October 2026"><strong>51 cm</strong></div>
+      <h3>How far did the ground jump?</h3>
+      <p class="where">Magnitude 7.0, eastern Tibet, 22 October 2026</p>
+      <p>Earthquakes: the shift in centimetres (here 47 cm toward the satellite on one side, 51 cm away on the other), and signs of damage.</p></a>
+    <a class="plate" href="https://opensar-explorer.streamlit.app/ground-motion">
+      <div class="pic"><img src="assets/img/plate_ground_motion.webp" width="1200" height="844" loading="lazy" alt="The streets of Mexico City around its airport and the green water of Lake Nabor Carrillo"><strong>28 cm a year</strong></div>
+      <h3>Is the city sinking?</h3>
+      <p class="where">Mexico City, by the airport</p>
+      <p>Ground motion from pumping, mining and slow landslides, measured by two satellites and checked against GNSS stations.</p></a>
+    <a class="plate" href="https://opensar-explorer.streamlit.app/forests">
+      <div class="pic"><img src="assets/img/plate_forests.webp" width="1200" height="847" loading="lazy" alt="Rainforest, tea gardens, a town and a sandy river near Dehing Patkai, Assam, on 18 October 2026"><strong>803 ha</strong></div>
+      <h3>What is still standing?</h3>
+      <p class="where">Forest in 2021, open land now, and missing from the global loss maps: Dehing Patkai, Assam</p>
+      <p>Forests: wood in tonnes per hectare, and fresh clearings dated between two passes.</p></a>
+  </div>
+</div></section>
+
+<!-- ============================================================ how sure -->
+<section class="sec sure" id="sure" aria-labelledby="h-sure"><div class="in">
+  <div class="two">
+    <div><h2 id="h-sure">It marks its own work</h2>
+      <p class="lead">Every run is checked against something it did not learn from, and the result says how it did. These are the scores so far.</p></div>
+    <dl class="checks">
+      <div><dt>96 %</dt><dd>of the known water at Morigaon was found, and 1.9 % of dry land was wrongly called water, on ground kept out of the learning.</dd></div>
+      <div><dt>0.88</dt><dd>correlation between NISAR and Sentinel-1 over Mexico City, using both flight directions.</dd></div>
+      <div><dt>7 of 10</dt><dd>comparisons with published studies of Mexico City’s sinking agree.</dd></div>
+      <div><dt>0.85</dt><dd>correlation with ESA’s forest biomass map at Dehing Patkai, on blocks kept out of the fit.</dd></div>
+    </dl>
+  </div>
+  <div class="slips">
+    <h3>What it got wrong, and what changed</h3>
+    <ul>
+      <li><p>Grass turning green after the rain passed for 17 landslides in Kullu.</p><p>Camera photographs showed no scars there. Only forested slopes are checked now.</p></li>
+      <li><p>Frozen ground in Tibet passed for 3,216 landslides.</p><p>Each slope is now compared with the change around it.</p></li>
+      <li><p>An earthquake’s half metre was folded into 5 cm.</p><p>The two sides of a rupture are now kept as they were measured.</p></li>
+      <li><p>A strict water level hid a real flood on the Kosi.</p><p>The level is now learned from the drier passes only.</p></li>
+    </ul>
+  </div>
+</div></section>
+
+<!-- ============================================================ closing picture -->
+<section class="last" aria-labelledby="h-last">
+  <img src="assets/img/morigaon_dry.webp" srcset="assets/img/morigaon_dry_small.webp 1100w, assets/img/morigaon_dry.webp 2000w" sizes="100vw" loading="lazy" alt="The same land around Morigaon on 13 November 2026: dry fields, the forested hill and the rivers in their beds">
+  <div class="in">
+    <h2 id="h-last">Pick a place. Press Run. Take the map home.</h2>
+    <p>Choose an example, search for a town, or draw a box. The app finds the satellite passes, reads only your area and checks itself. You get a plain-language summary, maps, and files for QGIS or ArcGIS. Real runs need a free NASA Earthdata account; the demos need nothing.</p>
+    <div class="btns"><a class="btn" href="https://opensar-explorer.streamlit.app">Open the free app</a><a class="btn line" href="demos.html">See the demos</a></div>
+    <p class="small">The land from the top of this page on 13 November 2026. The sky is clear and the water has gone.</p>
   </div>
 </section>
 
-<!-- ===================================================== atlas -->
-<section class="sec" id="atlas" aria-labelledby="atlas-h">
-  <div class="wrap">
-    <div class="sec-head">
-      <span class="coord"><b>01</b> · Contents</span>
-      <div><h2 id="atlas-h">Five maps the satellites can make for you.</h2>
-        <p>Pick a place, press Run. Each tool reads only the part of each satellite file over your area, so what would mean
-          downloading tens of gigabytes takes minutes. The numbers on the right are from real runs.</p></div>
-    </div>
-    <div class="atlas">
-      <div class="entry"><span class="no">01</span><h3><i style="background:var(--orange)"></i>Floods</h3>
-        <p>Where the land went under water on each pass, for how long, and who lives there.</p>
-        <div class="val"><b>243 km²</b><span>peak · Morigaon · 26 Jul 2026</span></div></div>
-      <div class="entry"><span class="no">02</span><h3><i style="background:var(--orange)"></i>Landslides</h3>
-        <p>Slopes that lost their vegetation after the rain, with a false-alarm check on every run.</p>
-        <div class="val"><b>17 scars</b><span>4× the noise · Kullu · monsoon 2026</span></div></div>
-      <div class="entry"><span class="no">03</span><h3><i style="background:var(--orange)"></i>Earthquakes</h3>
-        <p>How far the ground moved, in centimetres, plus signs of damage and slopes that failed.</p>
-        <div class="val"><b>±50 cm</b><span>M7.0 · eastern Tibet · 22 Oct 2026</span></div></div>
-      <div class="entry"><span class="no">04</span><h3><i style="background:var(--motion)"></i>Ground motion</h3>
-        <p>Millimetres a year of sinking from groundwater pumping or mining, from two satellites checked against GNSS.</p>
-        <div class="val"><b>2 satellites</b><span>compared over every area</span></div></div>
-      <div class="entry"><span class="no">05</span><h3><i style="background:var(--forest)"></i>Forests</h3>
-        <p>Biomass in tonnes per hectare, and fresh clearings dated pass by pass.</p>
-        <div class="val"><b>803 ha</b><span>cleared since 2021, unmapped · Dehing Patkai</span></div></div>
-    </div>
+<!-- ============================================================ questions -->
+<section class="sec" id="questions" aria-labelledby="h-qa"><div class="in">
+  <h2 id="h-qa">Before you start</h2>
+  <div class="qa">
+    <details><summary>Is it free?</summary><p>Yes. The app is free and so is the satellite data. Real runs need a free NASA Earthdata account.</p></details>
+    <details><summary>Can it warn me of a disaster?</summary><p>No. Satellites pass every few days, so the maps show what had happened by each pass. For warnings, follow IMD, CWC, GSI, NCS, NDMA and your state authority.</p></details>
+    <details><summary>How does radar see through cloud?</summary><p>It sends its own radio waves and listens for the echo. Waves this long pass through cloud and need no sunlight. Calm water sends almost nothing back, so it shows up dark.</p></details>
+    <details><summary>Where does it work?</summary><p>Anywhere NISAR or Sentinel-1 passes. NISAR images over India start in June 2026.</p></details>
+    <details><summary>Can I use the results?</summary><p>Yes, with credit to OpenSAR Explorer and to the data providers named in each report. They are research estimates: check them on the ground before any decision about safety.</p></details>
+    <details><summary>Who made it?</summary><p>Deepa Kumari. OpenSAR Explorer is independent, and is not affiliated with NASA, ISRO, ESA, ASF or USGS.</p></details>
   </div>
-</section>
-
-<!-- ===================================================== field log -->
-<section class="sec" id="log" aria-labelledby="log-h">
-  <div class="wrap">
-    <div class="sec-head">
-      <span class="coord"><b>02</b> · Field log · 2026</span>
-      <div><h2 id="log-h">What NISAR recorded this year.</h2>
-        <p>Thirteen passes over each floodplain, one every 12 days from June to November. The curves are land under water
-          that is not normally there: rivers and lakes are not counted.</p></div>
-    </div>
-    <div class="curves">
-      <figure class="panel" style="margin:0"><h3>Morigaon, Assam</h3><span class="coord">Brahmaputra floodplain · track 91 D</span>
-        <svg id="c-mor" viewBox="0 0 540 230" role="img" aria-label="Flooded area at Morigaon on each pass, peaking at 243 square kilometres on 26 July 2026"></svg>
-        <div class="facts"><div><b>243 km²</b>at the peak</div><div><b>12,040</b>people in land flooded at least once</div><div><b>Mid-Oct</b>water gone</div></div></figure>
-      <figure class="panel" style="margin:0"><h3>Kosi floodplain, Bihar</h3><span class="coord">Saharsa–Supaul · track 98 A</span>
-        <svg id="c-kosi" viewBox="0 0 540 230" role="img" aria-label="Flooded area on the Kosi floodplain on each pass, peaking at 218 square kilometres on 26 July 2026"></svg>
-        <div class="facts"><div><b>218 km²</b>at the peak</div><div><b>13,612</b>people in land flooded at least once</div><div><b>29,000 ha</b>cropland under water</div></div></figure>
-    </div>
-    <div class="band">
-      <div class="fringe"><canvas id="fringe" width="420" height="160" aria-hidden="true"></canvas><span class="tagv" style="top:12px">Interferogram pattern · each colour cycle ≈ 12 cm (illustration)</span></div>
-      <div class="panel"><h3>Eastern Tibet, M7.0</h3><span class="coord">22 Oct 2026 · NISAR pair 18 → 30 Oct</span>
-        <p style="color:var(--ink2);margin-top:12px">The ground moved up to <b>47 cm toward</b> and <b>51 cm away from</b> the satellite, and
-          2,650 km² shifted by 5 cm or more. Towns changed no more than on an ordinary week, so no damage was reported.</p>
-        <div class="facts"><div><b>96 %</b>of the area covered</div><div><b>0.64</b>coherence</div></div></div>
-    </div>
-  </div>
-</section>
-
-<!-- ===================================================== trust -->
-<section class="sec" id="trust" aria-labelledby="trust-h">
-  <div class="wrap">
-    <div class="sec-head">
-      <span class="coord"><b>03</b> · How sure</span>
-      <div><h2 id="trust-h">Every map carries its own check.</h2>
-        <p>Each result is tested against data it never learned from. When a real run looked wrong, the method was changed,
-          re-run, and the change written down. A page from that notebook:</p></div>
-    </div>
-    <div class="trust">
-      <div><b>96 %</b><span>of known water found on held-out ground (Morigaon)</span></div>
-      <div><b>1.9 %</b><span>of dry land wrongly called water</span></div>
-      <div><b>133 vs 131</b><span>t/ha forest biomass at Wayanad, NISAR vs ESA</span></div>
-      <div><b>4×</b><span>landslide signal over its measured noise (Kullu)</span></div>
-    </div>
-    <div class="notebook">
-      <div class="note-row"><span class="x">✕</span><div>Snow and frozen ground looked like 3,216 landslides in Tibet</div><span class="ok">✓</span><div>Each slope is now compared with the change around it</div></div>
-      <div class="note-row"><span class="x">✕</span><div>An earthquake's 50 cm was folded into ±5 cm</div><span class="ok">✓</span><div>The two sides of a rupture are kept apart</div></div>
-      <div class="note-row"><span class="x">✕</span><div>Growing crops looked like flooded forest</div><span class="ok">✓</span><div>The water's double bounce must outpace crop growth</div></div>
-      <div class="note-row"><span class="x">✕</span><div>A strict water level hid a real flood on the Kosi</div><span class="ok">✓</span><div>The level is learned from the drier passes only</div></div>
-    </div>
-  </div>
-</section>
-
-<!-- ===================================================== route -->
-<section class="sec" id="route" aria-labelledby="route-h">
-  <div class="wrap">
-    <div class="sec-head">
-      <span class="coord"><b>04</b> · Route</span>
-      <div><h2 id="route-h">Three stops, no installation.</h2></div>
-    </div>
-    <div class="route">
-      <div class="stop"><div class="pin"><b>1</b></div><h3>Pick a place</h3><p>An example, a town you search, or a box you draw on the map.</p></div>
-      <div class="stop"><div class="pin"><b>2</b></div><h3>Press Run</h3><p>The app finds the passes, reads only your area, and runs its checks.</p></div>
-      <div class="stop"><div class="pin"><b>3</b></div><h3>Take the map home</h3><p>A plain-language summary, maps, and files for QGIS or ArcGIS. Free NASA Earthdata account.</p></div>
-    </div>
-    <div class="why" style="margin-top:56px">
-      <div><span class="em">☁️</span><h3>Through cloud</h3><p>Radar brings its own light. Monsoon cloud, which blinds cameras, is transparent to it.</p></div>
-      <div><span class="em">🌳</span><h3>Into the canopy</h3><p>NISAR's 24 cm L-band wave reaches trunks and branches: biomass, and water under trees.</p></div>
-      <div><span class="em">📏</span><h3>Down to millimetres</h3><p>Comparing the echo's phase between passes measures the ground moving: subsidence, earthquakes.</p></div>
-    </div>
-  </div>
-</section>
-
-<!-- ===================================================== questions -->
-<section class="sec" id="qa" aria-labelledby="qa-h">
-  <div class="wrap">
-    <div class="sec-head">
-      <span class="coord"><b>05</b> · Questions</span>
-      <div><h2 id="qa-h">Before you start.</h2></div>
-    </div>
-    <div class="qa">
-      <details><summary>Is it free?</summary><p>Yes. The app and the satellite data are free; real runs need a free NASA Earthdata account.</p></details>
-      <details><summary>Can it warn me of a disaster?</summary><p>No. Satellites pass every few days, so maps show what happened at each pass. For warnings follow IMD, CWC, GSI, NCS, NDMA and your state authority.</p></details>
-      <details><summary>How accurate is it?</summary><p>Every tool checks itself: floods against the 40-year JRC water record, landslides with a no-event test, ground motion against GNSS and a second satellite, biomass against ESA CCI Biomass.</p></details>
-      <details><summary>Where does it work?</summary><p>Anywhere NISAR or Sentinel-1 passes. NISAR images over India start in June 2026.</p></details>
-      <details><summary>Can I use the results?</summary><p>Yes, with credit to OpenSAR Explorer and the data providers in each report. They are research estimates: verify in the field before safety decisions.</p></details>
-      <details><summary>Who made it?</summary><p>Deepa Kumari. OpenSAR Explorer is independent and not affiliated with NASA, ISRO, ESA, ASF or USGS.</p></details>
-    </div>
-    <div class="end" style="margin-top:72px">
-      <svg class="contours" id="contours2" viewBox="0 0 1200 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
-      <div style="position:relative"><h2>Your place, under any sky.</h2><p>Open the app, pick it, press Run.</p></div>
-      <a class="go" style="position:relative" href="https://opensar-explorer.streamlit.app" target="_blank" rel="noopener">Open OpenSAR Explorer →</a>
-    </div>
-  </div>
-</section>
+</div></section>
 </main>
 
-<footer>
-  <div class="wrap">
-    <div class="cols">
-      <div><h4>About</h4><p><b>OpenSAR Explorer</b> by <b>Deepa Kumari</b>: an independent tool, not affiliated with NASA, ISRO, ESA, ASF or USGS. Research estimates; verify before decisions.</p></div>
-      <div><h4>Data</h4><p>NISAR (NASA/ISRO) and Copernicus Sentinel-1 (ESA) via the Alaska Satellite Facility; GNSS from the Nevada Geodetic Laboratory; ESA WorldCover, ESA CCI Biomass, Hansen/UMD/Google/USGS/NASA Global Forest Change; JRC Global Surface Water (Copernicus); HRSL population (Meta and CIESIN); Copernicus DEM (ESA); USGS earthquake catalogue.</p></div>
-      <div><h4>Links</h4><ul>
-        <li><a href="https://opensar-explorer.streamlit.app" target="_blank" rel="noopener">Open the app</a></li>
-        <li><a href="https://github.com/Dkashkush/OpenSAR-Explorer" target="_blank" rel="noopener">Source code</a></li>
-        <li><a href="https://github.com/Dkashkush/OpenSAR-Explorer/blob/claude/clever-ptolemy-0wvgd1/docs/real-data-results.md" target="_blank" rel="noopener">Real-data results</a></li>
-        <li><a href="https://github.com/Dkashkush/OpenSAR-Explorer/blob/claude/clever-ptolemy-0wvgd1/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">Data credits</a></li></ul></div>
-    </div>
-    <p class="fine">© 2026 Deepa Kumari. All rights reserved. The swath at the top is an illustration drawn by the page; its
-      dates and flooded areas are those NISAR recorded at Morigaon in 2026. Cloud cover is typical of the season.</p>
+<footer><div class="in">
+  <div class="cols">
+    <div><h2>OpenSAR Explorer</h2><p>Created by Deepa Kumari. An independent research and learning tool, not affiliated with NASA, ISRO, ESA, ASF or USGS.</p></div>
+    <div><h2>Data and pictures</h2><p>Radar: NISAR (NASA/ISRO) and Copernicus Sentinel-1 (ESA), through the Alaska Satellite Facility. Photographs: contains modified Copernicus Sentinel-2 data 2025–2026. Also GNSS from the Nevada Geodetic Laboratory, JRC Global Surface Water, ESA WorldCover and CCI Biomass, Global Forest Change (Hansen/UMD/Google/USGS/NASA), HRSL population (Meta and CIESIN), Copernicus DEM, and the USGS earthquake catalogue.</p></div>
+    <div><h2>Links</h2><ul>
+      <li><a href="https://opensar-explorer.streamlit.app">Open the app</a></li>
+      <li><a href="demos.html">Demos</a></li>
+      <li><a href="https://github.com/Dkashkush/OpenSAR-Explorer/blob/claude/clever-ptolemy-0wvgd1/docs/real-data-results.md">Every real result</a></li>
+      <li><a href="https://github.com/Dkashkush/OpenSAR-Explorer">Source code</a></li>
+      <li><a href="https://github.com/Dkashkush/OpenSAR-Explorer/blob/claude/clever-ptolemy-0wvgd1/THIRD_PARTY_NOTICES.md">Credits and licences</a></li></ul></div>
   </div>
-</footer>
+  <p class="fine">© 2026 Deepa Kumari. All rights reserved.</p>
+</div></footer>
 
 <script>
-(function () {
+{
   "use strict";
-  var DATES = ["20 Jun", "2 Jul", "14 Jul", "26 Jul", "19 Aug", "31 Aug", "12 Sep", "24 Sep", "6 Oct", "18 Oct", "30 Oct", "11 Nov", "23 Nov"];
-  var MOR = [25.5, 79.5, 102.3, 242.8, 181.1, 96.7, 85.9, 48.0, 14.7, 3.0, 6.9, 4.7, 0];
-  var MOR_WATER = [83.5, 158.7, 177.1, 322.4, 255.7, 166.1, 157.2, 116.9, 73.5, 45.8, 56.2, 50.2, 57.1];
-  var KOSI = [17.9, 32.0, 175.2, 217.9, 11.1, 11.6, 3.7, 9.7, 1.9, 1.3, 0, 7.6, 22.1];
-  var CLOUD = [0.75, 0.9, 0.85, 0.92, 0.88, 0.8, 0.72, 0.6, 0.45, 0.3, 0.22, 0.12, 0.08];
-  var AREA = 1330;
-  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var css = getComputedStyle(document.documentElement);
+  const $ = id => document.getElementById(id), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // ------------------------------------------------- contour lines (decor, from a smooth field)
-  function contours(id, w, h, levels, color) {
-    var el = document.getElementById(id); if (!el) return;
-    var paths = [];
-    for (var L = 0; L < levels; L++) {
-      var d = "", y0 = (L + 0.5) * h / levels;
-      for (var x = -20; x <= w + 20; x += 20) {
-        var y = y0 + 38 * Math.sin(x / 170 + L * 0.7) + 22 * Math.sin(x / 61 + L * 1.9);
-        d += (x === -20 ? "M" : "L") + x + " " + y.toFixed(1) + " ";
-      }
-      paths.push('<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="' + (L % 5 === 0 ? 1.6 : 0.9) + '"/>');
-    }
-    el.innerHTML = paths.join("");
+  // ---------------------------------------------------------------- the edge of the cloud
+  const open = $("open"), grip = $("grip"), flood = $("flood"), rest = matchMedia("(max-width:900px)").matches ? 14 : 52;
+  let cut = rest;
+  const move = v => { cut = Math.max(0, Math.min(100, v)); open.style.setProperty("--cut", cut + "%"); grip.setAttribute("aria-valuenow", Math.round(cut)); };
+  grip.setAttribute("aria-valuenow", rest);
+  if (!still) { open.classList.add("hold", "shut"); requestAnimationFrame(() => setTimeout(() => open.classList.remove("hold", "shut"), 500)); }
+  for (const el of [grip, flood]) {
+    let from = null;
+    el.addEventListener("pointerdown", e => { if (e.button) return; from = [e.clientX, cut]; open.classList.add("hold"); el.setPointerCapture(e.pointerId); });
+    el.addEventListener("pointermove", e => { if (from) move(from[1] + (e.clientX - from[0]) / open.clientWidth * 100); });
+    for (const t of ["pointerup", "pointercancel"]) el.addEventListener(t, () => { from = null; });
   }
-  contours("contours", 1200, 700, 16, css.getPropertyValue("--contour").trim() || "#e4dccb");
-  contours("contours2", 1200, 400, 10, "#79c6c0");
-
-  // ------------------------------------------------- area curves for the field log
-  function curve(id, vals, color) {
-    var svg = document.getElementById(id), W = 540, H = 230, L = 34, B = 30, T = 16, max = 260;
-    var x = function (i) { return L + i * (W - L - 12) / (vals.length - 1); };
-    var y = function (v) { return H - B - v / max * (H - B - T); };
-    var line = vals.map(function (v, i) { return (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1); }).join(" ");
-    var area = line + " L" + x(vals.length - 1) + " " + (H - B) + " L" + x(0) + " " + (H - B) + " Z";
-    var card = getComputedStyle(document.documentElement).getPropertyValue("--card").trim();
-    var rule = getComputedStyle(document.documentElement).getPropertyValue("--rule").trim(), mut = getComputedStyle(document.documentElement).getPropertyValue("--muted").trim();
-    var out = [];
-    [0, 100, 200].forEach(function (v) { out.push('<line x1="' + L + '" x2="' + W + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + rule + '" stroke-dasharray="3 4"/><text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end" font-size="10" fill="' + mut + '" font-family="JetBrains Mono,monospace">' + v + '</text>'); });
-    out.push('<path d="' + area + '" fill="' + color + '" opacity=".14"/><path d="' + line + '" fill="none" stroke="' + color + '" stroke-width="2.5" stroke-linejoin="round"/>');
-    var peak = vals.indexOf(Math.max.apply(null, vals));
-    vals.forEach(function (v, i) {
-      out.push('<circle cx="' + x(i) + '" cy="' + y(v) + '" r="' + (i === peak ? 6 : 3.5) + '" fill="' + (i === peak ? color : card) + '" stroke="' + color + '" stroke-width="2"><title>' + DATES[i] + ": " + v + ' km²</title></circle>');
-      if (i % 3 === 0 || i === vals.length - 1) out.push('<text x="' + x(i) + '" y="' + (H - 9) + '" text-anchor="' + (i === vals.length - 1 ? "end" : i === 0 ? "start" : "middle") + '" font-size="10" fill="' + mut + '" font-family="JetBrains Mono,monospace">' + DATES[i] + '</text>');
-    });
-    out.push('<text x="' + (x(peak) + 10) + '" y="' + (y(vals[peak]) + 4) + '" font-size="12" font-weight="700" fill="' + color + '" font-family="JetBrains Mono,monospace">' + Math.round(vals[peak]) + ' km² · ' + DATES[peak] + '</text>');
-    svg.innerHTML = out.join("");
-  }
-  curve("c-mor", MOR, "#e9692c");
-  curve("c-kosi", KOSI, "#2f8f88");
-
-  // ------------------------------------------------- the swath: a procedural floodplain, drawn two ways
-  var W = 480, H = 200, seed = 11;
-  function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
-  function grid(n) { var g = new Float32Array(n * n); for (var i = 0; i < n * n; i++) g[i] = rnd(); return g; }
-  function noise(g, x, y) {
-    var n = 64, xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), w = yf * yf * (3 - 2 * yf);
-    function v(a, b) { return g[((b % n + n) % n) * n + ((a % n + n) % n)]; }
-    return (v(xi, yi) * (1 - u) + v(xi + 1, yi) * u) * (1 - w) + (v(xi, yi + 1) * (1 - u) + v(xi + 1, yi + 1) * u) * w;
-  }
-  function fbm(g, x, y, o) { var s = 0, a = .5, f = 1; for (var k = 0; k < o; k++) { s += a * noise(g, x * f, y * f); a *= .5; f *= 2; } return s; }
-  var G1 = grid(64), G2 = grid(64), G3 = grid(64);
-  var elev = new Float32Array(W * H), cover = new Uint8Array(W * H), speck = new Float32Array(W * H);
-  for (var j = 0; j < H; j++) for (var i = 0; i < W; i++) {
-    var k = j * W + i, river = 100 + 30 * Math.sin(i / 52) + 14 * Math.sin(i / 19 + 1.3), d = Math.abs(j - river) / 110;
-    elev[k] = 0.8 * Math.pow(Math.min(1, d), 0.7) + 0.2 * fbm(G1, i / 18, j / 18, 4);
-    var field = G2[(Math.floor(j / 6) % 64) * 64 + Math.floor(i / 10) % 64];
-    cover[k] = elev[k] > 0.68 ? 2 : (fbm(G3, i / 24, j / 24, 3) > 0.65 && d > .2 ? 3 : (field > .5 ? 1 : 0));
-    var g = 0; for (var q = 0; q < 7; q++) g -= Math.log(1 - rnd()); speck[k] = g / 7;
-  }
-  var sorted = Array.prototype.slice.call(elev).sort(function (a, b) { return a - b; });
-  function level(f) { return sorted[Math.min(W * H - 1, Math.floor(f * W * H))]; }
-  var rad = document.getElementById("rad").getContext("2d"), opt = document.getElementById("opt").getContext("2d");
-  var radImg = rad.createImageData(W, H), optImg = opt.createImageData(W, H), idx = 3;
-
-  function drawRadar() {
-    var lv = level(Math.min(.5, MOR_WATER[idx] / AREA * 1.25)), p = radImg.data;
-    for (var k = 0; k < W * H; k++) {
-      var s = elev[k] < lv ? 0.012 : [0.16, 0.22, 0.34, 0.9][cover[k]], v = Math.min(255, 255 * Math.pow(s * speck[k], .5) * .9);
-      p[4 * k] = v * .9; p[4 * k + 1] = v * .98; p[4 * k + 2] = v * 1.04; p[4 * k + 3] = 255;
-    }
-    rad.putImageData(radImg, 0, 0);
-  }
-  function drawOptical(t) {
-    var lv = level(Math.min(.5, MOR_WATER[idx] / AREA * 1.25)), cl = CLOUD[idx], p = optImg.data;
-    for (var k = 0; k < W * H; k++) {
-      var i = k % W, j = (k / W) | 0, base = elev[k] < lv ? [118, 112, 92] : [[124, 160, 84], [164, 178, 98], [60, 102, 58], [190, 172, 150]][cover[k]];
-      var c = fbm(G3, i / 46 + t * .05, j / 46 + t * .015, 4), a = Math.max(0, Math.min(1, (c - (1 - cl) * .62) * 3.4)), sh = 1 - .18 * Math.max(0, Math.min(1, (c - .55) * 4));
-      p[4 * k] = (base[0] * (1 - a) + 242 * a) * sh; p[4 * k + 1] = (base[1] * (1 - a) + 245 * a) * sh; p[4 * k + 2] = (base[2] * (1 - a) + 248 * a) * sh; p[4 * k + 3] = 255;
-    }
-    opt.putImageData(optImg, 0, 0);
-  }
-
-  // pass chips with their real flooded area
-  var passes = document.getElementById("passes");
-  DATES.forEach(function (dt, i) {
-    var b = document.createElement("button"); b.type = "button"; b.className = "pass"; b.setAttribute("aria-pressed", i === idx ? "true" : "false");
-    b.setAttribute("aria-label", dt + " 2026: " + MOR[i] + " square kilometres flooded");
-    b.innerHTML = '<span class="col"><span class="b" style="height:' + Math.max(2, MOR[i] / 243 * 34) + 'px"></span></span>' + dt;
-    b.addEventListener("click", function () { playing = false; select(i); });
-    passes.appendChild(b);
-  });
-  function select(i) {
-    idx = i;
-    passes.querySelectorAll(".pass").forEach(function (b, n) { b.setAttribute("aria-pressed", n === i ? "true" : "false"); });
-    document.getElementById("st-date").textContent = DATES[i] + " 2026";
-    document.getElementById("st-km").textContent = Math.round(MOR[i]) + " km²";
-    document.getElementById("st-cloud").textContent = Math.round(CLOUD[i] * 100) + "%";
-    document.getElementById("st-say").textContent = CLOUD[i] > .5 ? (MOR[i] > 20 ? "Hidden from cameras, plain to radar." : "Cloudy, and the water is only beginning to spread.")
-      : (MOR[i] > 10 ? "The sky clears as the water drains." : "Clear skies, the river back in its bed.");
-    drawRadar(); drawOptical(performance.now() / 1000);
-  }
-
-  // the curtain
-  var view = document.getElementById("view"), dragging = false;
-  function cut(e) { var r = view.getBoundingClientRect(), x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); view.style.setProperty("--cut", (x * 100).toFixed(1) + "%"); }
-  view.addEventListener("pointerdown", function (e) { dragging = true; playing = false; view.setPointerCapture(e.pointerId); cut(e); });
-  view.addEventListener("pointermove", function (e) { if (dragging) cut(e); });
-  view.addEventListener("pointerup", function () { dragging = false; });
-  view.setAttribute("tabindex", "0"); view.setAttribute("role", "slider"); view.setAttribute("aria-label", "Curtain between the camera view and the radar view"); view.setAttribute("aria-valuemin", "0"); view.setAttribute("aria-valuemax", "100");
-  view.addEventListener("keydown", function (e) {
-    var v = parseFloat(view.style.getPropertyValue("--cut")) || 50;
-    if (e.key === "ArrowLeft") v = Math.max(0, v - 5); else if (e.key === "ArrowRight") v = Math.min(100, v + 5); else return;
-    e.preventDefault(); view.style.setProperty("--cut", v + "%"); view.setAttribute("aria-valuenow", v);
+  grip.addEventListener("keydown", e => {
+    const to = { ArrowLeft: cut - 4, ArrowRight: cut + 4, Home: 0, End: 100 }[e.key];
+    if (to !== undefined) { e.preventDefault(); open.classList.add("hold"); move(to); }
   });
 
-  // ------------------------------------------------- interferogram band (illustration)
-  var fc = document.getElementById("fringe"), fx = fc.getContext("2d"), FW = fc.width, FH = fc.height, fImg = fx.createImageData(FW, FH);
-  function hsv(h) { return [Math.abs(h * 6 - 3) - 1, 2 - Math.abs(h * 6 - 2), 2 - Math.abs(h * 6 - 4)].map(function (c) { return 255 * Math.max(0, Math.min(1, c)); }); }
-  function drawFringe(t) {
-    var p = fImg.data;
-    for (var j = 0; j < FH; j++) for (var i = 0; i < FW; i++) {
-      var x = (i - FW / 2) / 70, y = (j - FH / 2) / 45, k = j * FW + i;
-      var lobe = Math.exp(-((x - .8) * (x - .8) + (y + .5) * (y + .5)) * .9) - .9 * Math.exp(-((x + .8) * (x + .8) + (y - .5) * (y - .5)) * .9);
-      var broken = Math.abs(y - .25 * x) < .09;
-      var ph = broken ? speck[k % (W * H)] % 1 : ((lobe * 4 + t * .12) % 1 + 1) % 1, c = hsv(ph), dim = broken ? .55 : .92;
-      p[4 * k] = c[0] * dim; p[4 * k + 1] = c[1] * dim; p[4 * k + 2] = c[2] * dim; p[4 * k + 3] = 255;
-    }
-    fx.putImageData(fImg, 0, 0);
-  }
+  // ---------------------------------------------------------------- the season, month-day
+  const NISAR = [["06-20", 25.5, 83.5], ["07-02", 79.5, 158.7], ["07-14", 102.3, 177.1], ["07-26", 242.8, 322.4], ["08-19", 181.1, 255.7], ["08-31", 96.7, 166.1], ["09-12", 85.9, 157.2],
+    ["09-24", 48, 116.9], ["10-06", 14.7, 73.5], ["10-18", 3, 45.8], ["10-30", 6.9, 56.2], ["11-11", 4.7, 50.2], ["11-23", 0, 57.1]]; // flooded land, all water (km²)
+  const CAMERA = [["06-04", 5], ["06-06", 32], ["06-09", 5], ["06-14", 0], ["06-19", 0], ["06-24", 0], ["06-26", 80], ["06-29", 0], ["07-04", 20], ["07-09", 0], ["07-14", 10], ["07-16", 0], ["07-19", 0],
+    ["07-24", 0], ["07-29", 8], ["08-03", 21], ["08-05", 0], ["08-08", 0], ["08-13", 92], ["08-18", 55], ["08-23", 0], ["08-25", 0], ["08-28", 0], ["09-02", 1], ["09-07", 56], ["09-12", 0], ["09-14", 78],
+    ["09-17", 25], ["09-22", 87], ["09-27", 63], ["10-02", 55], ["10-04", 19], ["10-07", 96], ["10-12", 99], ["10-17", 92], ["10-22", 99], ["10-24", 96], ["10-27", 98], ["11-01", 51], ["11-06", 80],
+    ["11-11", 44], ["11-13", 100], ["11-16", 18], ["11-21", 0], ["11-26", 94], ["12-01", 100]]; // ground visible (%)
+  const SEEN = { "08-13": 255, "09-14": 160, "09-22": 135, "10-07": 123, "10-12": 99, "10-22": 92, "10-24": 101, "10-27": 87, "11-13": 78, "11-26": 80 }; // all water, by camera (km²)
+  const MONTHS = ["June", "July", "August", "September", "October", "November", "December"], SPAN = 183;
+  const day = s => (Date.UTC(2026, +s.slice(0, 2) - 1, +s.slice(3)) - Date.UTC(2026, 5, 1)) / 864e5;
+  const name = s => +s.slice(3) + " " + MONTHS[+s.slice(0, 2) - 6];
+  const near = (rows, d) => rows.reduce((a, b) => Math.abs(day(b[0]) - d) < Math.abs(day(a[0]) - d) ? b : a);
 
-  // ------------------------------------------------- animation: the season plays until the visitor takes over
-  var playing = true, lastStep = 0, lastCloud = 0, lastFringe = 0, heroOn = true, fringeOn = false;
-  new IntersectionObserver(function (e) { heroOn = e[0].isIntersecting; }).observe(view);
-  new IntersectionObserver(function (e) { fringeOn = e[0].isIntersecting; }).observe(fc);
-  function loop(time) {
-    var t = time / 1000;
-    if (heroOn && playing && !reduce && time - lastStep > 1800) { select((idx + 1) % DATES.length); lastStep = time; }
-    if (heroOn && !reduce && time - lastCloud > 90) { drawOptical(t); lastCloud = time; }
-    if (fringeOn && !reduce && time - lastFringe > 80) { drawFringe(t); lastFringe = time; }
-    requestAnimationFrame(loop);
-  }
-  select(idx); drawFringe(0);
-  requestAnimationFrame(loop);
+  const starts = [0, 30, 61, 92, 122, 153, 183];
+  $("months").style.gridTemplateColumns = starts.slice(1).map((s, i) => (s - starts[i]) + "fr").join(" ");
+  const label = () => { const short = $("plot").clientWidth < 620; $("months").innerHTML = MONTHS.slice(0, 6).map(m => `<span>${short ? m.slice(0, 3) : m}</span>`).join(""); };
 
-  // scroll progress, drawn like a ground track
-  var bar = document.getElementById("progress");
-  window.addEventListener("scroll", function () {
-    var h = document.documentElement.scrollHeight - innerHeight; bar.style.width = (h > 0 ? scrollY / h * 100 : 0) + "%";
-  }, { passive: true });
-})();
+  const svg = $("svg");
+  function draw() {
+    const W = $("plot").clientWidth, big = W >= 760, H = big ? Math.min(400, W * .31) : 250, top = 14, y = v => H - v / 335 * (H - top), x = s => day(s) / SPAN * W;
+    label();
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+    const upper = NISAR.map(r => [x(r[0]), y(r[2])]), lower = NISAR.map(r => [x(r[0]), y(r[2] - r[1])]);
+    const path = p => p.map((q, i) => (i ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1)).join("");
+    const shut = (p, q) => path(p) + path(q.slice().reverse()).replace("M", "L") + "Z", base = lower.map(q => [q[0], H]);
+    const halo = 'paint-order="stroke" stroke="#fff" stroke-width="7" stroke-linejoin="round"';
+    const peak = upper[3], text = (tx, ty, s, size, fill, more = "") => `<text x="${tx}" y="${ty}" font-size="${size}" fill="${fill}" ${more}>${s}</text>`;
+    svg.innerHTML = [100, 200, 300].map(v => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#dde4ea"/>` + text(W, y(v) - 6, v + (v === 300 ? " km²" : ""), 13, "#5d6f80", 'text-anchor="end"')).join("")
+      + `<path d="${shut(upper, lower)}" fill="#2484e2"/><path d="${shut(lower, base)}" fill="#1c4f96"/><path d="${path(lower)}" fill="none" stroke="#fff" stroke-width="2"/>`
+      + upper.map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="4.5" fill="#2484e2" stroke="#fff" stroke-width="2"/>`).join("")
+      + Object.entries(SEEN).map(([d, v]) => `<circle cx="${x(d)}" cy="${y(v)}" r="5.5" fill="#fff" stroke="#10212e" stroke-width="2"/>`).join("")
+      + text(x("07-18"), peak[1] + (big ? 30 : 16), "243 km²", big ? 44 : 24, "#10212e", halo + ' text-anchor="end" font-family="Newsreader,Georgia,serif" letter-spacing="-.02em"')
+      + text(x("07-18"), peak[1] + (big ? 54 : 34), big ? "of land flooded on 26 July" : "26 July", big ? 15 : 13, "#46586a", halo + ' text-anchor="end"')
+      + (big ? text(x("10-04"), y(152), "From October the camera counts", 14, "#46586a", halo) + text(x("10-04"), y(152) + 19, "25 to 50 km² more than the radar", 14, "#46586a", halo) : "")
+      + (big ? text(x("08-02"), y(180), "Flooded land", 16, "#fff", 'font-weight="600"') + text(x("08-02"), y(34), "Rivers and lakes", 16, "#fff", 'font-weight="600"') : "");
+  }
+  new ResizeObserver(draw).observe($("plot"));
+
+  // reading a date: pointer, touch or arrow keys
+  const plot = $("plot"), hair = $("hair"), tip = $("tip");
+  let at = 18;
+  function read(i) {
+    at = Math.max(0, Math.min(CAMERA.length - 1, i));
+    const c = CAMERA[at], d = day(c[0]), n = near(NISAR, d), W = plot.clientWidth, px = d / SPAN * W;
+    hair.hidden = tip.hidden = false; hair.style.left = px + "px";
+    tip.style.left = Math.max(0, Math.min(W - 226, px < W / 2 ? px + 14 : px - 240)) + "px";
+    tip.innerHTML = `<div><b>${name(c[0])}, camera</b>${c[1]} % of the ground visible${SEEN[c[0]] ? `<br>${SEEN[c[0]]} km² of water in all` : ""}</div><div><b>${name(n[0])}, radar</b>${Math.round(n[1])} km² flooded<br>${Math.round(n[2])} km² of water in all</div>`;
+  }
+  const away = () => { hair.hidden = tip.hidden = true; };
+  const point = e => { const d = (e.clientX - plot.getBoundingClientRect().left) / plot.clientWidth * SPAN; read(CAMERA.indexOf(near(CAMERA, d))); };
+  plot.addEventListener("pointermove", point); plot.addEventListener("pointerdown", point); plot.addEventListener("pointerleave", away);
+  plot.addEventListener("keydown", e => { const s = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (s) { e.preventDefault(); read(tip.hidden ? at : at + s); } });
+  plot.addEventListener("blur", away);
+
+  $("numbers").innerHTML = "<thead><tr><th>Radar pass</th><th class=n>Flooded land, km²</th><th class=n>All water, km²</th><th>Nearest photograph</th><th class=n>Ground visible</th><th class=n>All water by camera, km²</th></tr></thead><tbody>"
+    + NISAR.map(r => { const c = near(CAMERA, day(r[0])); return `<tr><td>${name(r[0])}</td><td class=n>${r[1].toFixed(1)}</td><td class=n>${r[2].toFixed(1)}</td><td>${name(c[0])}</td><td class=n>${c[1]} %</td><td class=n>${SEEN[c[0]] || "not measured"}</td></tr>`; }).join("") + "</tbody>";
+}
 </script>
 </body>
 </html>

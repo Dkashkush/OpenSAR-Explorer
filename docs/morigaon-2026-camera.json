@@ -1,0 +1,405 @@
+{
+ "place": "Morigaon",
+ "bbox": [
+  92.1,
+  26.1,
+  92.5,
+  26.4
+ ],
+ "area_km2": 1342,
+ "passes": [
+  {
+   "date": "2026-06-04",
+   "photographed": 1.0,
+   "ground": 0.054,
+   "cloud": 0.906,
+   "haze": 0.04,
+   "shadow": 0.001
+  },
+  {
+   "date": "2026-06-06",
+   "photographed": 1.0,
+   "ground": 0.325,
+   "cloud": 0.671,
+   "haze": 0.0,
+   "shadow": 0.004
+  },
+  {
+   "date": "2026-06-09",
+   "photographed": 1.0,
+   "ground": 0.048,
+   "cloud": 0.922,
+   "haze": 0.0,
+   "shadow": 0.03
+  },
+  {
+   "date": "2026-06-14",
+   "photographed": 1.0,
+   "ground": 0.0,
+   "cloud": 1.0,
+   "haze": 0.0,
+   "shadow": 0.0
+  },
+  {
+   "date": "2026-06-19",
+   "photographed": 1.0,
+   "ground": 0.0,
+   "cloud": 1.0,
+   "haze": 0.0,
+   "shadow": 0.0
+  },
+  {
+   "date": "2026-06-24",
+   "photographed": 1.0,
+   "ground": 0.001,
+   "cloud": 0.996,
+   "haze": 0.003,
+   "shadow": 0.001
+  },
+  {
+   "date": "2026-06-26",
+   "photographed": 1.0,
+   "ground": 0.804,
+   "cloud": 0.163,
+   "haze": 0.006,
+   "shadow": 0.027,
+   "darkest_blue": 0.094
+  },
+  {
+   "date": "2026-06-29",
+   "photographed": 1.0,
+   "ground": 0.0,
+   "cloud": 1.0,
+   "haze": 0.0,
+   "shadow": 0.0
+  },
+  {
+   "date": "2026-07-04",
+   "photographed": 1.0,
+   "ground": 0.202,
+   "cloud": 0.311,
+   "haze": 0.437,
+   "shadow": 0.049
+  },
+  {
+   "date": "2026-07-09",
+   "photographed": 1.0,
+   "ground": 0.0,
+   "cloud": 0.991,
+   "haze": 0.008,
+   "shadow": 0.001
+  },
+  {
+   "date": "2026-07-14",
+   "photographed": 1.0,
+   "ground": 0.1,
+   "cloud": 0.862,
+   "haze": 0.034,
+   "shadow": 0.004
+  },
+  {
+   "date": "2026-07-16",
+   "photographed": 1.0,
+   "ground": 0.002,
+   "cloud": 0.877,
+   "haze": 0.111,
+   "shadow": 0.011
+  },
+  {
+   "date": "2026-07-19",
+   "photographed": 1.0,
+   "ground": 0.0,
+   "cloud": 1.0,
+   "haze": 0.0,
+   "shadow": 0.0
+  },
+  {
+   "date": "2026-07-24",
+   "photographed": 1.0,
+   "ground": 0.0,
+   "cloud": 0.999,
+   "haze": 0.001,
+   "shadow": 0.0
+  },
+  {
+   "date": "2026-07-29",
+   "photographed": 1.0,
+   "ground": 0.08,
+   "cloud": 0.848,
+   "haze": 0.068,
+   "shadow": 0.004
+  },
+  {
+   "date": "2026-08-03",
+   "photographed": 1.0,
+   "ground": 0.207,
+   "cloud": 0.77,
+   "haze": 0.005,
+   "shadow": 0.018
+  },
+  {
+   "date": "2026-08-05",
+   "photographed": 1.0,
+   "ground": 0.0,
+   "cloud": 0.993,
+   "haze": 0.004,
+   "shadow": 0.002
+  },
+  {
+   "date": "2026-08-08",
+   "photographed": 1.0,
+   "ground": 0.0,
+   "cloud": 1.0,
+   "haze": 0.0,
+   "shadow": 0.0
+  },
+  {
+   "date": "2026-08-13",
+   "photographed": 1.0,
+   "ground": 0.918,
+   "cloud": 0.028,
+   "haze": 0.0,
+   "shadow": 0.055,
+   "darkest_blue": 0.021,
+   "water_km2": 254.9
+  },
+  {
+   "date": "2026-08-18",
+   "photographed": 1.0,
+   "ground": 0.553,
+   "cloud": 0.317,
+   "haze": 0.0,
+   "shadow": 0.13
+  },
+  {
+   "date": "2026-08-23",
+   "photographed": 1.0,
+   "ground": 0.0,
+   "cloud": 0.944,
+   "haze": 0.055,
+   "shadow": 0.0
+  },
+  {
+   "date": "2026-08-25",
+   "photographed": 1.0,
+   "ground": 0.001,
+   "cloud": 0.972,
+   "haze": 0.027,
+   "shadow": 0.0
+  },
+  {
+   "date": "2026-08-28",
+   "photographed": 1.0,
+   "ground": 0.0,
+   "cloud": 0.997,
+   "haze": 0.003,
+   "shadow": 0.0
+  },
+  {
+   "date": "2026-09-02",
+   "photographed": 1.0,
+   "ground": 0.011,
+   "cloud": 0.971,
+   "haze": 0.004,
+   "shadow": 0.015
+  },
+  {
+   "date": "2026-09-07",
+   "photographed": 1.0,
+   "ground": 0.559,
+   "cloud": 0.365,
+   "haze": 0.008,
+   "shadow": 0.068
+  },
+  {
+   "date": "2026-09-12",
+   "photographed": 1.0,
+   "ground": 0.0,
+   "cloud": 1.0,
+   "haze": 0.0,
+   "shadow": 0.0
+  },
+  {
+   "date": "2026-09-14",
+   "photographed": 1.0,
+   "ground": 0.775,
+   "cloud": 0.096,
+   "haze": 0.0,
+   "shadow": 0.13,
+   "darkest_blue": 0.023,
+   "water_km2": 160.2
+  },
+  {
+   "date": "2026-09-17",
+   "photographed": 1.0,
+   "ground": 0.247,
+   "cloud": 0.656,
+   "haze": 0.086,
+   "shadow": 0.011
+  },
+  {
+   "date": "2026-09-22",
+   "photographed": 1.0,
+   "ground": 0.874,
+   "cloud": 0.035,
+   "haze": 0.0,
+   "shadow": 0.092,
+   "darkest_blue": 0.019,
+   "water_km2": 134.7
+  },
+  {
+   "date": "2026-09-27",
+   "photographed": 1.0,
+   "ground": 0.629,
+   "cloud": 0.179,
+   "haze": 0.02,
+   "shadow": 0.172
+  },
+  {
+   "date": "2026-10-02",
+   "photographed": 1.0,
+   "ground": 0.547,
+   "cloud": 0.339,
+   "haze": 0.0,
+   "shadow": 0.114
+  },
+  {
+   "date": "2026-10-04",
+   "photographed": 1.0,
+   "ground": 0.189,
+   "cloud": 0.795,
+   "haze": 0.0,
+   "shadow": 0.016
+  },
+  {
+   "date": "2026-10-07",
+   "photographed": 1.0,
+   "ground": 0.962,
+   "cloud": 0.01,
+   "haze": 0.0,
+   "shadow": 0.028,
+   "darkest_blue": 0.035,
+   "water_km2": 123.1
+  },
+  {
+   "date": "2026-10-12",
+   "photographed": 1.0,
+   "ground": 0.992,
+   "cloud": 0.003,
+   "haze": 0.0,
+   "shadow": 0.005,
+   "darkest_blue": 0.021,
+   "water_km2": 99.2
+  },
+  {
+   "date": "2026-10-17",
+   "photographed": 1.0,
+   "ground": 0.915,
+   "cloud": 0.073,
+   "haze": 0.0,
+   "shadow": 0.012,
+   "darkest_blue": 0.074
+  },
+  {
+   "date": "2026-10-22",
+   "photographed": 1.0,
+   "ground": 0.989,
+   "cloud": 0.003,
+   "haze": 0.0,
+   "shadow": 0.008,
+   "darkest_blue": 0.027,
+   "water_km2": 92.0
+  },
+  {
+   "date": "2026-10-24",
+   "photographed": 1.0,
+   "ground": 0.963,
+   "cloud": 0.014,
+   "haze": 0.002,
+   "shadow": 0.022,
+   "darkest_blue": 0.044,
+   "water_km2": 101.4
+  },
+  {
+   "date": "2026-10-27",
+   "photographed": 1.0,
+   "ground": 0.977,
+   "cloud": 0.0,
+   "haze": 0.023,
+   "shadow": 0.0,
+   "darkest_blue": 0.026,
+   "water_km2": 87.0
+  },
+  {
+   "date": "2026-11-01",
+   "photographed": 1.0,
+   "ground": 0.512,
+   "cloud": 0.288,
+   "haze": 0.0,
+   "shadow": 0.2
+  },
+  {
+   "date": "2026-11-06",
+   "photographed": 1.0,
+   "ground": 0.803,
+   "cloud": 0.155,
+   "haze": 0.0,
+   "shadow": 0.043,
+   "darkest_blue": 0.06
+  },
+  {
+   "date": "2026-11-11",
+   "photographed": 1.0,
+   "ground": 0.437,
+   "cloud": 0.392,
+   "haze": 0.04,
+   "shadow": 0.131
+  },
+  {
+   "date": "2026-11-13",
+   "photographed": 1.0,
+   "ground": 1.0,
+   "cloud": 0.0,
+   "haze": 0.0,
+   "shadow": 0.0,
+   "darkest_blue": 0.027,
+   "water_km2": 78.4
+  },
+  {
+   "date": "2026-11-16",
+   "photographed": 1.0,
+   "ground": 0.175,
+   "cloud": 0.825,
+   "haze": 0.0,
+   "shadow": 0.0
+  },
+  {
+   "date": "2026-11-21",
+   "photographed": 1.0,
+   "ground": 0.0,
+   "cloud": 1.0,
+   "haze": 0.0,
+   "shadow": 0.0
+  },
+  {
+   "date": "2026-11-26",
+   "photographed": 1.0,
+   "ground": 0.94,
+   "cloud": 0.053,
+   "haze": 0.0,
+   "shadow": 0.007,
+   "darkest_blue": 0.035,
+   "water_km2": 79.9
+  },
+  {
+   "date": "2026-12-01",
+   "photographed": 1.0,
+   "ground": 1.0,
+   "cloud": 0.0,
+   "haze": 0.0,
+   "shadow": 0.0,
+   "darkest_blue": 0.03,
+   "water_km2": 77.8
+  }
+ ]
+}

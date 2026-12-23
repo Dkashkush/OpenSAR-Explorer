@@ -1,0 +1,101 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Deepa Kumari. All rights reserved. See LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Demos: made-up places, known answers · OpenSAR Explorer</title>
+<meta name="description" content="Five made-up places with something hidden in each: a flood, landslides, an earthquake, a sinking city, a felled forest. See what OpenSAR Explorer finds, and run them yourself without an account.">
+<link rel="canonical" href="https://dkashkush.github.io/OpenSAR-Explorer/demos.html">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://dkashkush.github.io/OpenSAR-Explorer/demos.html">
+<meta property="og:title" content="Demos · OpenSAR Explorer">
+<meta property="og:description" content="Five made-up places with something hidden in each. See what the app finds.">
+<meta property="og:image" content="https://dkashkush.github.io/OpenSAR-Explorer/assets/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/newsreader-display-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#flood">Skip to the demos</a>
+<header class="bar"><div class="in">
+  <a class="logo" href="./"><img src="assets/img/icon.svg" alt="" width="30" height="30">OpenSAR Explorer</a>
+  <nav aria-label="Main"><a href="./#season">The 2026 season</a><a href="./#tools">What it maps</a><a href="./#sure">How sure</a><a href="demos.html" aria-current="page">Demos</a><a href="./#questions">Questions</a></nav>
+  <a class="btn ink" href="https://opensar-explorer.streamlit.app/demos">Run a demo</a>
+</div></header>
+
+<main>
+<section class="top"><div class="in">
+  <h1>Made-up places, known answers</h1>
+  <p class="lead">No place on this page is real. Each one was invented and written in the satellites’ own file formats, with something hidden in it. Because the answer is known, you can see what the app finds and what it misses. A demo takes less than a minute and needs no account.</p>
+  <p class="lead">For real places, go back to <a href="./">the main page</a>.</p>
+</div></section>
+
+<div class="in" id="list"></div>
+
+<section class="sec sure"><div class="in two">
+  <h2>Ready for a real place?</h2>
+  <div><p class="lead" style="margin-top:0">The same five tools work anywhere NISAR or Sentinel-1 passes. Pick a place, press Run, and the app checks itself against independent data.</p>
+    <div class="btns" style="margin-top:30px"><a class="btn" href="https://opensar-explorer.streamlit.app">Open the free app</a><a class="btn line" href="./#tools">See real results</a></div></div>
+</div></section>
+</main>
+
+<footer><div class="in">
+  <div class="cols">
+    <div><h2>OpenSAR Explorer</h2><p>Created by Deepa Kumari. An independent research and learning tool, not affiliated with NASA, ISRO, ESA, ASF or USGS.</p></div>
+    <div><h2>About these demos</h2><p>The scenes, the events and the data are simulated by the app itself. The numbers are what the current version finds in them, and a test in the source code compares the two.</p></div>
+    <div><h2>Links</h2><ul>
+      <li><a href="./">Main page</a></li>
+      <li><a href="https://opensar-explorer.streamlit.app">Open the app</a></li>
+      <li><a href="https://github.com/Dkashkush/OpenSAR-Explorer">Source code</a></li></ul></div>
+  </div>
+  <p class="fine">© 2026 Deepa Kumari. All rights reserved.</p>
+</div></footer>
+
+<script>
+{
+  "use strict";
+  // hidden and found, as sarcompare/demos.py reports them (tests/test_demos.py compares the two)
+  const DEMOS = [
+    { key: "flood", name: "A river in flood", colour: "#2484e2",
+      story: "A river winds through farmland with four villages. The monsoon flood rises in mid-July, reaches two of the villages and the trees along the bank, and is gone by the end of August.",
+      picture: "Bright blue is flooded land on 7 August, dark blue the river itself, green the water standing under trees.",
+      rows: [["The flood at its largest", "km²", 76, 75], ["Water under the riverside trees", "km²", 11, 11]],
+      calm: "On the passes without a flood, none was reported." },
+    { key: "landslide", name: "Hills after a cloudburst", colour: "#cf4419",
+      story: "Forested hills above a farmed valley. After a cloudburst on 30 July three slopes fail. Felled forest, harvested fields and a pasture drying out look much the same to radar, and must not be reported.",
+      picture: "Red marks the slopes the app reported. The pale patches are the look-alikes.",
+      rows: [["A 2 km debris flow", "ha", 17, 18], ["Two smaller slides together", "ha", 10, 9]],
+      calm: "None of the look-alikes was reported." },
+    { key: "quake", name: "A magnitude 6.4 earthquake", colour: "#b8361a",
+      story: "The same hills, shaken. The ground lifts on one side of the fault and drops on the other, part of a village collapses, and three slopes fail.",
+      picture: "Red moved toward the satellite, blue away from it, with a line every 2 cm. The dark spot is the collapsed block.",
+      rows: [["Movement between the two sides", "cm", 23, 24], ["The collapsed block", "ha", 13, 13], ["Slopes that failed", "", 3, 3]] },
+    { key: "motion", name: "A sinking city", colour: "#c2512b",
+      story: "A city sinks as its groundwater is pumped out, and a hillside creeps under thick forest. NISAR’s long waves pass through leaves. Sentinel-1’s short waves do not.",
+      picture: "NISAR on the left, Sentinel-1 on the right. Red is sinking; grey is where the satellite sees no steady signal.",
+      rows: [["The city, seen by NISAR", "mm a year", 97, 95], ["The hillside under forest, seen by NISAR", "mm a year", 59, 53]],
+      calm: "Sentinel-1 found the city too (93 mm a year) but could not see the hillside. The app also raised one false alarm, 3 km² of noise from the atmosphere." },
+    { key: "forest", name: "A forest beside a mine", colour: "#2f7d4f",
+      story: "A forest of varying density with a river, fields and an old mine. During the monsoon the mine is extended into the trees.",
+      picture: "Darker green holds more wood. Red is the new clearing, orange a patch no global map shows, violet the old mine.",
+      rows: [["The new clearing, 9 August to 2 September", "ha", 80, 81], ["A patch cut in early 2026", "ha", 48, 42], ["The old mine cut", "ha", 300, 302]],
+      calm: "No standing forest was reported as cut." },
+  ];
+  document.getElementById("list").innerHTML = DEMOS.map(d => {
+    const rows = d.rows.map(([what, unit, hidden, found]) => {
+      const top = Math.max(hidden, found), bar = (label, v, more) => `<div class="row"><span>${label}</span><i style="width:${v / top * 100}%${more}"></i><b>${v} ${unit}</b></div>`;
+      return `<div><h3>${what}</h3>${bar("Hidden", hidden, ";opacity:.38")}${bar("Found", found, "")}</div>`;
+    }).join("");
+    return `<section class="demo" id="${d.key}" aria-labelledby="h-${d.key}" style="--c:${d.colour}">
+      <figure><div class="shot"><img src="assets/img/demo_${d.key}.webp" width="1200" height="900" loading="lazy" alt="${d.name}, a made-up place. ${d.picture}"><span>Made-up place</span></div><figcaption class="small soft">${d.picture}</figcaption></figure>
+      <div><h2 id="h-${d.key}">${d.name}</h2><p class="story">${d.story}</p><div class="hid">${rows}${d.calm ? `<p>${d.calm}</p>` : ""}</div>
+      <a class="btn line" href="https://opensar-explorer.streamlit.app/demos?demo=${d.key}">Run this demo</a></div></section>`;
+  }).join("");
+  if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+}
+</script>
+</body>
+</html>

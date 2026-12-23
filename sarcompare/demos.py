@@ -1,0 +1,270 @@
+# Copyright (c) 2026 Deepa Kumari. All rights reserved. See LICENSE.
+"""The demos: five made-up places with known answers.
+
+Each place is invented and written in the real satellite file formats, with something hidden in it: a sinking city,
+a cleared patch of forest, a flood. Because we know what was hidden, a demo can say whether the app found it, and
+whether it reported something that is not there. Nothing in a demo is a real place, a real event or a real result;
+real results are in docs/real-data-results.md.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable
+
+import numpy as np
+
+__all__ = ["DEMOS", "Check", "Demo", "run_demo"]
+
+
+@dataclass(frozen=True)
+class Check:
+    """One hidden thing: what it is, what was hidden, what the app found, and whether that is right."""
+
+    what: str
+    hidden: str
+    found: str
+    ok: bool
+
+
+@dataclass(frozen=True)
+class Demo:
+    key: str
+    name: str  # the made-up place
+    tool: str  # what it shows
+    page: str  # the app page that does the same for a real place
+    module: str  # page colours
+    icon: str
+    story: str
+    hidden: tuple[str, ...]
+    config: Callable[[str], object]  # output folder -> run configuration
+    check: Callable[[object], list[Check]]
+
+
+def _mesh(grid) -> tuple[np.ndarray, np.ndarray]:
+    return np.meshgrid(grid.x, grid.y)
+
+
+def _near(value: float, truth: float, tol: float) -> bool:
+    return bool(np.isfinite(value) and abs(value - truth) <= tol)
+
+
+# ---------------------------------------------------------------------- ground motion
+def _motion_config(out: str):
+    from .demo import demo_config
+
+    return demo_config(output_dir=out)
+
+
+def _motion_check(res) -> list[Check]:
+    from .demo import DEMO_BBOX, Scene
+    from .aoi import AOI
+
+    scene = Scene(AOI.from_bbox(*DEMO_BBOX, name="demo"))
+    da = res.rates[0].rate
+    X, Y = np.meshgrid(da.x, da.y)
+    Z = scene.vertical_rate(X, Y) * 1000
+
+    def look(centre, radius):
+        sel = np.hypot(X - centre[0], Y - centre[1]) < radius
+        out = {}
+        for rm in res.rates:
+            v = rm.rate.values[sel] * 1000
+            out[rm.sensor] = float(np.nanmedian(v)) if np.isfinite(v).mean() > 0.2 else float("nan")
+        return float(np.median(Z[sel])), out
+
+    def words(rates: dict) -> str:
+        return "; ".join(f"{s}: {abs(v):.0f} mm a year" if np.isfinite(v) else f"{s}: cannot see through the trees"
+                         for s, v in rates.items())
+
+    t_city, city = look(scene.city, 700)
+    t_slide, slide = look(scene.slide, 450)
+    from pyproj import Transformer
+
+    tr = Transformer.from_crs("EPSG:4326", scene.crs, always_xy=True)
+    false = [h for h in res.comparison.hotspots
+             if min(np.hypot(*np.subtract(tr.transform(h.lon, h.lat), scene.city)) / 9000,
+                    np.hypot(*np.subtract(tr.transform(h.lon, h.lat), scene.slide)) / 4000) > 1]
+    return [
+        Check("City sinking over a groundwater field", f"{abs(t_city):.0f} mm a year at its centre", words(city),
+              all(_near(v, t_city, 12) for v in city.values())),
+        Check("Slow landslide under forest", f"{abs(t_slide):.0f} mm a year", words(slide),
+              _near(slide.get("NISAR", float("nan")), t_slide, 12)),
+        Check("Places that do not move", "nothing to report",
+              f"{len(false)} false alarm{'s' if len(false) != 1 else ''}"
+              + (f" ({sum(h.area_km2 for h in false):.0f} km², from noise in the atmosphere)" if false else ""),
+              not false),
+    ]
+
+
+# ---------------------------------------------------------------------- forest
+def _forest_config(out: str):
+    from .biomass.demo import forest_demo_config
+
+    return forest_demo_config(output_dir=out)
+
+
+def _forest_check(r) -> list[Check]:
+    from .biomass.demo import CHANGE_INDEX, DEMO_DATES, ForestScene
+
+    scene = ForestScene.for_bbox()
+    X, Y = np.meshgrid(np.arange(r.grid.x[0], r.grid.x[-1], 20.0), np.arange(r.grid.y[0], r.grid.y[-1], -20.0))
+    m = scene.masks(X, Y)
+    ha = {k: float(m[k].sum() * 0.04) for k in ("new", "unmapped", "old")}
+    by = {k: [z for z in r.zones if z.kind == k] for k in ("new", "unmapped", "hansen")}
+
+    def words(zones, extra="") -> str:
+        return (f"{sum(z.area_ha for z in zones):.0f} ha{extra}" if zones else "not found")
+
+    a, b = DEMO_DATES[CHANGE_INDEX - 1], DEMO_DATES[CHANGE_INDEX]
+    when = f", dated {by['new'][0].when.replace('between ', '').replace(' and ', ' to ')}" if by["new"] else ""
+    extra = sum(len(v) for v in by.values()) - 3
+    return [
+        Check("Mine extension cleared during the monsoon", f"{ha['new']:.0f} ha, {a} to {b}", words(by["new"], when),
+              len(by["new"]) == 1 and _near(by["new"][0].area_ha, ha["new"], 0.15 * ha["new"])),
+        Check("Patch cut in early 2026, on no global map yet", f"{ha['unmapped']:.0f} ha", words(by["unmapped"]),
+              len(by["unmapped"]) == 1 and _near(by["unmapped"][0].area_ha, ha["unmapped"], 0.2 * ha["unmapped"])),
+        Check("Old mine cut, already on the global map", f"{ha['old']:.0f} ha", words(by["hansen"]),
+              len(by["hansen"]) == 1 and _near(by["hansen"][0].area_ha, ha["old"], 0.1 * ha["old"])),
+        Check("Standing forest", "nothing to report", f"{max(extra, 0)} false alarms", extra <= 0),
+    ]
+
+
+# ---------------------------------------------------------------------- flood
+def _flood_config(out: str):
+    from .disaster.demo import flood_demo_config
+
+    return flood_demo_config(output_dir=out)
+
+
+def _flood_check(r) -> list[Check]:
+    from .disaster.demo import FLOOD_REACH_M, FloodScene
+
+    scene = FloodScene.for_bbox()
+    X, Y = _mesh(r.grid)
+    m, d = scene.masks(X, Y), np.abs(scene.distance(X, Y))
+    km = r.grid.cell_ha / 100
+
+    def truth(k):
+        reach = FLOOD_REACH_M[k]
+        wet = (d < reach) & ~m["forest"] & ~m["village"] & ~m["river"]
+        if reach >= 3000:
+            wet |= m["village"] & (d < 3000) & (d > 2000)
+        return float(wet.sum() * km)
+
+    k = r.peak_index
+    hidden = [truth(i) for i in range(len(r.dates))]
+    found = [row["flood_km2"] for row in r.by_date]
+    dry = max((f for h, f in zip(hidden, found) if h == 0), default=0.0)
+    trees, seen = float(m["forest_strip"].sum() * km), float(r.stats.get("flooded_veg_max_km2") or 0)
+    return [
+        Check("Monsoon flood at its largest", f"{max(hidden):.0f} km²", f"{found[k]:.0f} km² on {r.dates[k]:%d %B}",
+              _near(found[k], max(hidden), 0.05 * max(hidden))),
+        Check("Water standing under riverside trees", f"{trees:.0f} km²", f"{seen:.0f} km²",
+              _near(seen, trees, 0.15 * trees)),
+        Check("Passes with no flood", "nothing to report", f"{dry:.1f} km² at most", dry < 0.5),
+    ]
+
+
+# ---------------------------------------------------------------------- landslides
+def _landslide_config(out: str):
+    from .disaster.demo import landslide_demo_config
+
+    return landslide_demo_config(output_dir=out)
+
+
+def _landslide_check(r) -> list[Check]:
+    from .disaster.demo import LS_SCARS, HillScene
+
+    scene = HillScene.for_bbox()
+    X, Y = _mesh(r.grid)
+    ha = r.grid.cell_ha
+    steep = np.nan_to_num(r.slope) >= r.config.min_slope_deg
+    scars = [scene.scar(X, Y, i) for i in range(len(LS_SCARS))]
+    from scipy.ndimage import binary_dilation
+
+    def got(i):
+        near = binary_dilation(scars[i], iterations=2)
+        return sum(z.area_ha for z in r.zones if (near & (r.scar_labels == z.id)).any())
+
+    any_scar = binary_dilation(np.any(scars, axis=0), iterations=2)
+    false = [z for z in r.zones if not (any_scar & (r.scar_labels == z.id)).any()]
+    big, small = float((scars[0] & steep).sum() * ha), [float((s & steep).sum() * ha) for s in scars[1:]]
+    return [
+        Check("A 2 km debris flow", f"{big:.0f} ha on the steep part of the slope", f"{got(0):.0f} ha",
+              _near(got(0), big, 0.25 * big)),
+        Check("Two smaller slides", " and ".join(f"{v:.0f} ha" for v in small),
+              " and ".join(f"{got(i):.0f} ha" for i in (1, 2)),
+              all(_near(got(i + 1), v, max(1.0, 0.3 * v)) for i, v in enumerate(small))),
+        Check("Look-alikes: felled forest, harvested fields, a pasture drying out", "not landslides",
+              f"{len(false)} reported by mistake" if false else "none reported", not false),
+    ]
+
+
+# ---------------------------------------------------------------------- earthquake
+def _quake_config(out: str):
+    from .disaster.demo import quake_demo_config
+
+    return quake_demo_config(output_dir=out)
+
+
+def _quake_check(r) -> list[Check]:
+    from .disaster.demo import LS_SCARS, QuakeScene
+
+    scene = QuakeScene.for_bbox()
+    X, Y = _mesh(r.grid)
+    t = scene.shift(X, Y) * 100
+    hidden, found = float(t.max() - t.min()), r.stats.get("los_toward_cm", np.nan) - r.stats.get("los_away_cm", np.nan)
+    block = float(np.pi * 200 ** 2 / 1e4)
+    n = r.ls.stats.get("n_scars", 0) if r.ls is not None else 0
+    return [
+        Check("Ground lifted on one side, dropped on the other", f"{hidden:.0f} cm between the two", f"{found:.0f} cm",
+              _near(found, hidden, 3)),
+        Check("A collapsed block in one village", f"{block:.0f} ha", f"{r.stats.get('damage_ha', 0):.0f} ha",
+              _near(r.stats.get("damage_ha", np.nan), block, 0.3 * block)),
+        Check("Slopes set off by the shaking", f"{len(LS_SCARS)}", f"{n}", n == len(LS_SCARS)),
+    ]
+
+
+DEMOS: dict[str, Demo] = {d.key: d for d in (
+    Demo("flood", "A river in flood", "Floods", "Disasters", "disaster", "🌊",
+         "A meandering river crosses farmland with four villages. The monsoon flood rises in mid-July, reaches two "
+         "of the villages and the riverside trees, and is gone by the end of August.",
+         ("A flood at its largest from 26 July to 7 August", "Water standing under the riverside trees",
+          "Passes with no flood at all"), _flood_config, _flood_check),
+    Demo("landslide", "Hills after a cloudburst", "Landslides", "Disasters", "disaster", "⛰️",
+         "Forested hills above a farmed valley. After a cloudburst on 30 July three slopes fail. Three other changes "
+         "look similar and must not be reported.",
+         ("One long debris flow and two smaller slides", "Forest felled before the rain",
+          "Harvested fields, and a steep pasture that dries out"), _landslide_config, _landslide_check),
+    Demo("quake", "A magnitude 6.4 earthquake", "Earthquakes", "Disasters", "disaster", "🌍",
+         "The same hills, shaken by a thrust earthquake. The ground lifts on one side of the fault and drops on the "
+         "other, part of a village collapses and three slopes fail.",
+         ("Ground shifted by several centimetres", "A collapsed village block", "Three failed slopes"),
+         _quake_config, _quake_check),
+    Demo("motion", "A sinking city", "Ground motion", "Ground Motion", "motion", "🛰️",
+         "A city sinks as its groundwater is pumped out, and a hillside creeps under thick forest. Two satellites "
+         "watch: NISAR's long waves pass through leaves, Sentinel-1's short waves do not.",
+         ("A city sinking by up to 10 cm a year", "A slow landslide hidden under forest",
+          "Everything else standing still"), _motion_config, _motion_check),
+    Demo("forest", "A forest beside a mine", "Forests & biomass", "Forests & Biomass", "forest", "🌳",
+         "A deciduous forest of varying density with a river, fields and an old mine cut. During the monsoon the "
+         "mine is extended into the forest.",
+         ("New clearing for the mine, on a known date", "A patch cut early in 2026 that no global map shows",
+          "The old cut, which the global map does show"), _forest_config, _forest_check),
+)}
+
+
+def run_demo(key: str, output_dir: str):
+    """Run one demo from start to finish without the web page; returns its result (then ``DEMOS[key].check(result)``)."""
+    if key == "motion":
+        from .pipeline import Pipeline as Run
+    elif key == "forest":
+        from .biomass.pipeline import ForestPipeline as Run
+    elif key == "flood":
+        from .disaster.pipeline import FloodPipeline as Run
+    elif key == "landslide":
+        from .disaster.landslide import LandslidePipeline as Run
+    else:
+        from .disaster.quake import QuakePipeline as Run
+    return Run(DEMOS[key].config(output_dir)).run()
