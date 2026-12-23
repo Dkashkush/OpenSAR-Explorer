@@ -426,11 +426,11 @@ first landslide rule took for 3,216 scars; drops are now measured against the ch
 | Joined frames each warned "only 2 % valid" | Coverage judged on the joined image |
 | Grass slopes turning green after the rain were reported as 17 landslides (Kullu); photographs of 13 showed no scar | Only slopes that were forested before are checked; the others are counted as "not checked" |
 | Frozen forest in November and December passed for four small scars (Kullu) | A whole monsoon is judged on images up to 15 November; in winter, spots above 2,000 m are marked "snow or frost?" |
-| Rice fields filled for planting were counted as flood (Morigaon, half of the July peak) | Every flood is split into open water and shallow or patchy water, and the text says why |
 
 ## Still to do
 
-- Tell rice fields from floods by what they do next: rice land turns green within two months.
+- Test the rice rule where rice is sown thinly (Morigaon), with field data, and find the narrow channels and the water under
+  plants that the flood maps miss.
 - Fit the rate as a trend through all dates (time-series velocity), not only end minus start. That averages
   the atmosphere of every date and should cut the noise substantially.
 - Read incidence angles from OPERA's DISP-S1-STATIC product (38° is assumed now; about 5% scale error).
