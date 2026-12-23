@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Deepa Kumari. All rights reserved. See LICENSE.
-"""Home page of the web app: what it does, in real photographs and real results. The demos have a page of their own."""
+"""Home page of the web app: what it does, in real satellite images and real results. The demos have a page of their
+own."""
 
 from __future__ import annotations
 
@@ -12,14 +13,16 @@ from sarcompare.ui_style import card, chips, fact, how, opening, section
 
 PICTURES = Path(__file__).resolve().parents[1] / "static" / "img"
 
-# page, picture, its number, where that number comes from, what the page does
+# page, picture (a photograph on the left, NISAR's measurement on the right), its number, where that number comes from,
+# what the page does
 CARDS = [
-    ("Disasters", "disaster", "plate_floods.webp", "218 km²", "Flooded on the Kosi plain, Bihar, on 26 July 2026",
+    ("Disasters", "disaster", "split_floods.webp", "12,040 people",
+     "On land that was under water at least once around Morigaon, Assam, June to November 2026",
      "Floods, landslides and earthquakes: what happened, how large it was, and who lives there."),
-    ("Ground Motion", "motion", "plate_ground_motion.webp", "28 cm a year", "How fast Mexico City sinks by its airport",
+    ("Ground Motion", "motion", "split_ground_motion.webp", "28 cm a year", "How fast Mexico City sinks by its airport",
      "Sinking and rising ground, measured by two satellites and checked against GNSS stations."),
-    ("Forests & Biomass", "forest", "plate_forests.webp", "803 ha",
-     "Forest in 2021, open land now, and on no global map: Dehing Patkai, Assam",
+    ("Forests & Biomass", "forest", "split_forests.webp", "803 ha",
+     "Forest in 2021, open land now, and not on the Global Forest Change maps: Dehing Patkai, Assam",
      "How much wood a forest holds, and where it is being cleared."),
 ]
 
@@ -37,9 +40,10 @@ def page_home():
                 st.page_link(PAGES["Disasters"], label="Map a real flood")
             if "Demos" in PAGES:
                 st.page_link(PAGES["Demos"], label="See the demos")
-        st.markdown(fact("243 km²", "of land flooded around Morigaon, Assam, on 26 July 2026.",
-                         "NISAR’s radar measured it through the cloud. The pictures are camera photographs: the cloud "
-                         "on 14 July, and the water, in blue, once the sky cleared on 13 August."),
+        st.markdown(fact("243 km²", "of land under water around Morigaon, Assam, on 26 July 2026: flood, and rice "
+                                    "fields filled for planting.",
+                         "This is NISAR’s radar image, with the water the app found in blue. The cloud is a camera "
+                         "photograph from two days earlier. Radar waves pass through cloud."),
                     unsafe_allow_html=True)
 
     for col, (page, module, picture, number, where, text) in zip(st.columns(3, gap="large"), CARDS):
@@ -47,6 +51,8 @@ def page_home():
             st.markdown(card(f"app/static/img/{picture}", number, page, where, text), unsafe_allow_html=True)
             if page in PAGES:
                 st.page_link(PAGES[page], label=f"Open {page}", icon=":material/arrow_forward:", icon_position="right")
+    st.caption("In these pictures, the left side is a photograph from space, and the right side is what NISAR measured in "
+               "the same place. Every number comes from a real run of the app.")
 
     st.markdown(section("How it works")
                 + how([("Choose a place", "Pick an example, search for a town, or draw a box on the map."),

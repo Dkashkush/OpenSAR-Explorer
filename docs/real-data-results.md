@@ -241,8 +241,8 @@ other 30 % (2 km blocks), on the drier images where never-wet land should really
 | Water vs land contrast (HH) | 11.2 dB | 10.5 dB |
 
 Morigaon's flood builds from 25 km² on 20 June through 102 km² (14 July) to the peak on 26 July, stays above
-180 km² on 19 August, and recedes to almost nothing by mid-October. The Kosi floods sharply in mid-to-late July
-and is back in its channels by 19 August. The Kosi's lower "known water found" is a property of the reference,
+180 km² on 19 August, and recedes to almost nothing by mid-October. On the Kosi plain the water jumps to 175 and 218 km²
+in mid-to-late July and is gone by 19 August: mostly rice planting, not a flood (see below). The Kosi's lower "known water found" is a property of the reference,
 not a miss: the braided river's channels move, so in the dry season much of what the JRC record calls water
 (occurrence ≥ 60 %) is sand bar. In both areas most flooded land "floods rarely" in the JRC record; that record is
 built from Landsat, which seldom sees through monsoon cloud, so it undercounts monsoon floods (the app now says so).
@@ -253,6 +253,22 @@ until October (HH from −14.5 to −7.0 dB), and photographs show it getting gr
 0.47 on 13 August, 0.74 on 14 September, 0.78 on 12 October) and harvested in November (0.36 on 26 November). Farmers fill
 rice fields with water for planting, and a radar image cannot tell those from a flood. Even much of the open water stood
 on land that grew rice afterwards. The app now gives both numbers for every image, and says "land under water".
+
+**On the Kosi plain it was mostly rice planting.** The box covers mainly the farmed plain east of the river's embankments.
+On 25 July, one day before NISAR's largest reading and with little haze, the camera saw 395 km² of it. Of the land that NISAR
+called open water, the camera read 23 % as water, and of the shallow part 6 %; the rest was bare, wet fields (median
+vegetation index 0.20 and 0.29, against 0.47 on the land around). They were green on 19 August (0.75) and harvested by
+12 November (0.44). NISAR's own images tell the same story:
+
+| Median HH (dB) | 20 Jun | 14 Jul | 26 Jul | 19 Aug | 12 Sep | 24 Sep | 18 Oct | 11 Nov |
+|---|---|---|---|---|---|---|---|---|
+| Kosi, land "under water" on 26 July | −11.0 | −15.8 | −16.5 | −8.5 | −4.0 | **−1.2** | −2.2 | −7.8 |
+| Kosi, land never under water | −9.0 | −8.2 | −8.5 | −7.2 | −5.5 | −4.2 | −5.0 | −8.0 |
+| Morigaon, land under water on 26 July | −11.0 | −16.8 | −16.8 | −14.8 | −14.2 | −13.0 | −8.5 | −9.8 |
+
+(The first and third rows are the open-water part.) On the Kosi plain the echo rises within weeks to far above the land around,
+and HH ends up 16 dB above HV: upright stems standing in water, a growing rice crop. Around Morigaon the water stays dark for
+two and a half months. So the Kosi's 218 km² must not be read as a flood.
 
 #### Checked by camera: Morigaon against Sentinel-2
 

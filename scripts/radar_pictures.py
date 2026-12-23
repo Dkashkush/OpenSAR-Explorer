@@ -54,9 +54,14 @@ def show(img: np.ndarray, name: str, out: Path) -> None:
     save(np.clip(img, 0, 255).astype("uint8"), out / f"map_{name}.webp", 1200, 60)
 
 
+def ground(hh: np.ndarray) -> np.ndarray:
+    """NISAR's radar image in greens: fields dark, villages, roads and trees bright."""
+    return ramp(hh, (-17, "#0f241b"), (-12.4, "#2c5540"), (-8.5, "#5d8a5c"), (-4.6, "#b9c99a"), (-1.5, "#faf6e6"))
+
+
 def land_and_water(hh, new, known, grid, f, blur) -> np.ndarray:
     """The radar image in greens, with the water over it: ``new`` on land, ``known`` in rivers and lakes."""
-    img = ramp(hh, (-17, "#0f241b"), (-12.4, "#2c5540"), (-8.5, "#5d8a5c"), (-4.6, "#b9c99a"), (-1.5, "#faf6e6"))
+    img = ground(hh)
     calm = blur(np.nan_to_num(hh, nan=-15), 1.2)
     for mask, colour in ((new, ramp(calm, (-20, "#1b66c2"), (-16.5, "#2c86e2"), (-13, "#7dbdf6"))),
                          (known, ramp(calm, (-20, "#123c7a"), (-13, "#2a62ad")))):
@@ -134,17 +139,29 @@ def forest(packs: Path, out: Path) -> None:
     show(ramp(v, (0, "#f1e8c8"), (45, "#c3d596"), (95, "#6faa62"), (150, "#1f6340")), "forests", out)
 
 
-def kosi(packs: Path, out: Path) -> None:
-    """The Kosi plain at the peak of the 2026 monsoon, at 40 m."""
+def stay(packs: Path, out: Path) -> None:
+    """How long the land near Morigaon was under water, June to November 2026: the darker the blue, the longer."""
     from scipy.ndimage import gaussian_filter
 
-    z = np.load(packs / "kosi_maps.npz")
-    meta = json.loads(str(z["meta"]))
-    grid, shape = meta["grid"], tuple(int(v) for v in z["shape"])
-    k, f = meta["dates"].index(PEAK), plate("floods")
-    wet, new = (np.unpackbits(z[n])[:int(np.prod(shape))].reshape(shape)[k].astype(float) for n in ("water", "flood"))
-    show(land_and_water(onto(decibels(z["hh"][k]), grid, f, "cubic"), new, wet - new, grid, f, gaussian_filter), "floods",
-         out)
+    from sarcompare.disaster.water import duration_days
+
+    z = np.load(packs / "flood_maps.npz")
+    meta, shape = json.loads(str(z["meta"])), tuple(int(v) for v in z["shape"])
+    grid, f = meta["grid"], plate("floods")
+    flood, water = (np.unpackbits(z[k])[:int(np.prod(shape))].reshape(shape).astype(bool) for k in ("flood", "water"))
+    known = np.unpackbits(z["permanent"])[:shape[1] * shape[2]].reshape(shape[1:]).astype(bool) | water[meta["ref_index"]]
+    days = duration_days(flood, meta["dates"])
+    fine = np.load(packs / "flood_hh_2026-08-19.npz")
+    img = ground(onto(decibels(fine["hh"]), json.loads(str(fine["meta"]))["grid"], f, "cubic"))
+    near = gaussian_filter(np.where(days > 0, days, 0).astype("float32"), 1.0) / np.maximum(
+        gaussian_filter((days > 0).astype("float32"), 1.0), 1e-3)
+    blue = ramp(onto(near, grid, f), (12, "#9fcdf9"), (30, "#58a5ef"), (55, "#2277d2"), (110, "#174f9f"))
+    navy = np.array([18, 52, 108], "float32")[:, None, None]
+    for mask, colour in ((days > 0, blue), (known & ~(days > 0), navy)):
+        edge = gaussian_filter(np.nan_to_num(onto(mask.astype(float), grid, f)), 0.8)
+        a = 0.94 * np.clip((edge - 0.3) / 0.4, 0, 1)
+        img = img * (1 - a) + colour * a
+    show(img, "floods", out)
 
 
 def wayanad(packs: Path, out: Path) -> None:
@@ -160,7 +177,7 @@ def wayanad(packs: Path, out: Path) -> None:
     show(np.where(seen, img, NO_DATA), "landslides", out)
 
 
-PICTURES = {"flood": flood, "kosi": kosi, "wayanad": wayanad, "quake": quake, "motion": motion, "forest": forest}
+PICTURES = {"flood": flood, "stay": stay, "wayanad": wayanad, "quake": quake, "motion": motion, "forest": forest}
 
 
 def main() -> None:

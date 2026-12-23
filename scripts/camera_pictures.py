@@ -39,7 +39,7 @@ OPENING = (0.0, 0.62, 0.311, 0.807)  # the part of the box on the opening pictur
 BAND = (0.44, 0.74)  # the rows of the box on the picture made of every pass of the season
 # name: (west, south, east, north), date (the clearest complete image of its period), metres per pixel, brightness
 PLATES = {
-    "floods": ((86.500, 25.990, 86.740, 26.134), "2026-10-23", 18, 1.65),
+    "floods": ((92.292, 26.103, 92.484, 26.217), "2026-08-13", 16, 1.75),
     "landslides": ((76.098, 11.450, 76.202, 11.520), "2026-12-01", 10, 2.00),
     "earthquakes": ((93.465, 32.155, 94.225, 32.640), "2026-10-27", 60, 0.95),
     "ground_motion": ((-99.202, 19.376, -98.959, 19.538), "2025-11-01", 21, 1.40),

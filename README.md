@@ -30,9 +30,9 @@ More modules can be added on the same foundation (see the [Roadmap](#roadmap)).
 
 [![Monsoon cloud over Morigaon, Assam, and the flood under it](site/assets/img/share.jpg)](https://opensar-explorer.streamlit.app)
 
-*Real photographs (Sentinel-2): the monsoon cloud over Morigaon, Assam, on 14 July 2026, and the same land on
-13 August, when the sky first cleared, with water in blue. NISAR's radar had measured the flood through the cloud:
-243 km² at its peak on 26 July.*
+*Real satellite images of Morigaon, Assam. Left: a photograph (Sentinel-2) on 24 July 2026, nothing but monsoon cloud.
+Right: NISAR's radar image two days later (radar waves pass through cloud), with the water the app found in blue: 243 km²
+of land under water, part flood, part rice fields filled for planting.*
 
 **Open the app:** https://opensar-explorer.streamlit.app · **Website:** https://dkashkush.github.io/OpenSAR-Explorer/ ·
 **Every real result:** [docs/real-data-results.md](docs/real-data-results.md)
@@ -159,6 +159,8 @@ Source* is set to *GitHub Actions*.
 
 - `scripts/camera_pictures.py` makes every photograph from free Sentinel-2 images, and measures how much of the ground
   the camera could see on each pass (`docs/morigaon-2026-camera.json`).
+- `scripts/radar_pictures.py` draws NISAR's pictures from the arrays that Actions → **Real pictures** exports
+  (`scripts/real_pictures.py`): the opening image, and the measured half of each tool's picture.
 - `scripts/demo_pictures.py` draws the pictures of the Demos page from what the app finds; `tests/test_demos.py` checks
   that the numbers on that page are the app's own.
 

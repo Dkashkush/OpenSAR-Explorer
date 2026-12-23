@@ -29,78 +29,82 @@
 <main>
 <!-- ============================================================ opening -->
 <section class="open" id="open" aria-labelledby="h1">
-  <img class="sky" draggable="false" src="assets/img/morigaon_cloud.webp" srcset="assets/img/morigaon_cloud_small.webp 1100w, assets/img/morigaon_cloud.webp 2000w" sizes="(max-width:900px) 200vw, 100vw" alt="Monsoon cloud over Morigaon, Assam, on 14 July 2026, seen from space" fetchpriority="high">
+  <img class="sky" draggable="false" src="assets/img/morigaon_cloud.webp" srcset="assets/img/morigaon_cloud_small.webp 1100w, assets/img/morigaon_cloud.webp 2000w" sizes="(max-width:900px) 200vw, 100vw" alt="Monsoon cloud over Morigaon, Assam, on 24 July 2026, photographed from space" fetchpriority="high">
   <div class="say">
     <h1 id="h1">The monsoon hides the flood. Radar doesn’t.</h1>
     <p>OpenSAR Explorer turns free satellite radar into maps of floods, landslides, earthquakes, sinking ground and forests. It works through cloud, day and night, for any place you pick.</p>
     <div class="btns"><a class="btn" href="https://opensar-explorer.streamlit.app">Open the free app</a><a class="btn line" href="demos.html">See the demos</a></div>
   </div>
-  <p class="when"><b>14 July 2026, by camera.</b> A tenth of the ground is visible.</p>
+  <p class="when"><b>24 July 2026, by camera.</b> No clear ground anywhere.</p>
   <div class="flood" id="flood">
-    <img src="assets/img/morigaon_flood.webp" srcset="assets/img/morigaon_flood_small.webp 1100w, assets/img/morigaon_flood.webp 2000w" sizes="(max-width:900px) 200vw, 100vw" alt="The same land on 13 August 2026: fields under water, shown in blue, around a forested hill and two winding rivers" draggable="false" fetchpriority="high">
+    <img src="assets/img/morigaon_radar.webp" srcset="assets/img/morigaon_radar_small.webp 1100w, assets/img/morigaon_radar.webp 2000w" sizes="(max-width:900px) 200vw, 100vw" alt="The same land two days later in NISAR’s radar image: water, shown in blue, spreads over the fields around a forested hill and two winding rivers" draggable="false" fetchpriority="high">
     <div class="fact">
-      <p><strong>243 km²</strong><b>of land flooded around Morigaon, Assam, on 26 July 2026.</b> NISAR’s radar measured it through the cloud.</p>
-      <p><i class="key"></i>Water, on a camera photograph from 13 August: the first clear view in almost seven weeks.</p>
+      <p><strong>243 km²</strong><b>of land under water around Morigaon, Assam, on 26 July 2026:</b> flood, and rice fields filled for planting.</p>
+      <p><i class="key"></i>Water, found by the app in NISAR’s radar image. Radar waves pass through cloud. Where the blue is paler, the water is shallow or patchy.</p>
     </div>
   </div>
   <div class="grip" id="grip" role="slider" tabindex="0" aria-label="Edge of the cloud: drag to uncover the flood" aria-valuemin="0" aria-valuemax="100" aria-valuenow="52">
     <span><svg viewBox="0 0 24 24" fill="none" stroke="#10212e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg></span>
   </div>
 </section>
-<p class="undernote small soft"><i class="key"></i>Water, on a camera photograph from 13 August: the first clear view in almost seven weeks. Drag the edge of the cloud.</p>
+<div class="under">
+  <p><strong>243 km²</strong><b>of land under water around Morigaon, Assam, on 26 July 2026:</b> flood, and rice fields filled for planting.</p>
+  <p class="small soft"><i class="key"></i>Water, found by the app in NISAR’s radar image. Radar waves pass through cloud. Drag the edge to see more.</p>
+</div>
 
 <!-- ============================================================ the season -->
 <section class="sec" id="season" aria-labelledby="h-season"><div class="in">
-  <h2 id="h-season">The flood peaked under a closed sky</h2>
+  <h2 id="h-season">The water peaked under a closed sky</h2>
   <p class="lead">Morigaon, on the Brahmaputra floodplain, June to November 2026. The blue shape is water, measured by NISAR’s radar on 13 passes. The strip below it is the same season by camera: one picture put together from 46 photographs, each stripe taken on its own date.</p>
+  <p class="lead">Not all of it was flood. The palest blue is shallow water, and in July most of it lay on rice land at planting time: by September, the camera shows those fields green.</p>
   <figure class="chart">
-    <div class="keys"><span><i style="background:var(--water)"></i>Flooded land (radar)</span><span><i style="background:var(--river)"></i>Rivers and lakes (radar)</span><span><i style="border-radius:50%;border:2px solid var(--ink)"></i>All water, by camera, when the sky was clear</span></div>
+    <div class="keys"><span><i style="background:#a5cff8"></i>Shallow water on land</span><span><i style="background:var(--water)"></i>Open water on land</span><span><i style="background:var(--river)"></i>Rivers and lakes</span><span><i style="border-radius:50%;border:2px solid var(--ink)"></i>All water, by camera, when the sky was clear</span></div>
     <div class="plot" id="plot" tabindex="0" role="group" aria-label="Chart of water at Morigaon from June to November 2026. Use the left and right arrow keys to read each date.">
-      <svg id="svg" role="img" aria-label="Flooded land rises from 26 square kilometres on 20 June to 243 on 26 July and falls to nothing by November"></svg>
+      <svg id="svg" role="img" aria-label="Land under water rises from 26 square kilometres on 20 June to 243 on 26 July and falls to nothing by November"></svg>
       <div class="months" id="months"></div>
       <img src="assets/img/season.webp" draggable="false" width="2006" height="501" loading="lazy" alt="46 vertical stripes, each a photograph of the same land on a different date: almost all white cloud from June to early September, then green and brown land">
       <div class="hair" id="hair" hidden></div><div class="tip" id="tip" hidden></div>
     </div>
     <details class="more"><summary>The numbers behind this chart</summary><div class="scroll"><table id="numbers"></table></div>
-      <p class="small soft" style="margin-top:14px;max-width:62em">“Ground visible” is what Sentinel-2’s own scene classification calls neither cloud, haze nor cloud shadow. The camera’s water is the land where green light outshines short-wave infrared, counted only on haze-free photographs that saw three quarters of the ground. In October and November the camera counts 25 to 50 km² more than the radar.</p></details>
+      <p class="small soft" style="margin-top:14px;max-width:62em">“Ground visible” is what Sentinel-2’s own scene classification calls neither cloud, haze nor cloud shadow. The camera’s water is the land where green light outshines short-wave infrared, counted only on haze-free photographs that saw three quarters of the ground. “Open” water is about as dark to the radar as the rivers on the same image. In August and September the camera confirms 62 to 69 % of the radar’s water in exactly the same 40 m cells (by chance it would be 11 to 22 %), and 79 to 83 % within one cell. In October and November it counts 25 to 50 km² more than the radar.</p></details>
   </figure>
   <div class="trio">
     <p><strong>11 in a row</strong>camera passes from 29 June to 8 August saw about a fifth of the ground at best. NISAR passed three times in those weeks and measured the water each time.</p>
-    <p><strong>255 km²</strong>of water in all, by camera, when the sky opened on 13 August. The radar read 256 km² six days later.</p>
-    <p><strong>12,040 people</strong>live on land that was under water at least once that season, by the HRSL population map.</p>
+    <p><strong>2 in 3</strong>of the radar’s water cells in August and September were water to the camera in exactly the same 40 m cell, once the sky had opened. By chance it would be 1 in 7.</p>
+    <p><strong>32,350 ha</strong>of cropland was under water at least once that season, by ESA’s map of land cover.</p>
   </div>
 </div></section>
 
 <!-- ============================================================ tools -->
 <section class="sec" id="tools" aria-labelledby="h-tools" style="padding-top:0"><div class="in">
   <h2 id="h-tools">Five questions you can ask of any place</h2>
-  <p class="lead">Pick a place and press Run. Each picture below is a real photograph from space, and each number comes from a real run of the app.</p>
+  <p class="lead">Pick a place and press Run. In each picture, the left side is a photograph from space, and the right side is what NISAR measured in the same place. Every number comes from a real run of the app.</p>
   <div class="plates">
     <a class="plate" href="https://opensar-explorer.streamlit.app/disasters?hazard=flood">
-      <div class="pic"><img src="assets/img/plate_floods.webp" width="1200" height="800" loading="lazy" alt="The Kosi river, braided between pale sand bars, and the green plain near Supaul, Bihar, on 23 October 2026"><strong>218 km²</strong></div>
+      <div class="pic" style="--cut:42%"><img src="assets/img/plate_floods.webp" width="1200" height="793" loading="lazy" alt="Fields, forested hills and a winding brown river near Morigaon, Assam, photographed on 13 August 2026"><img class="map" src="assets/img/map_floods.webp" width="1200" height="793" loading="lazy" alt="The same land in NISAR’s radar image: the river goes on in dark blue, and the fields beside it that were under water are blue"><strong>12,040 people</strong></div>
       <h3>Where is the water, and who lives there?</h3>
-      <p class="where">Flooded on the Kosi plain, Bihar, on 26 July 2026</p>
-      <p>Floods, pass by pass: how far the water spread, how long it stayed, how many people and how much cropland it touched.</p></a>
+      <p class="where">On land that was under water at least once around Morigaon, Assam, June to November 2026</p>
+      <p>Floods, pass by pass: how far the water spread, how long it stayed, how many people and how much cropland it touched. The darker the blue, the longer the water stayed.</p></a>
     <a class="plate" href="https://opensar-explorer.streamlit.app/disasters?hazard=landslide">
-      <div class="pic"><img src="assets/img/plate_landslides.webp" width="1200" height="821" loading="lazy" alt="Forested hills of Wayanad, Kerala, on 1 December 2026, with the pale track of the July 2024 landslide running through them"><strong>No new scar</strong></div>
+      <div class="pic" style="--cut:50%"><img src="assets/img/plate_landslides.webp" width="1200" height="821" loading="lazy" alt="Forested hills of Wayanad, Kerala, photographed on 1 December 2026, with the pale track of the July 2024 landslide"><img class="map" src="assets/img/map_landslides.webp" width="1200" height="821" loading="lazy" alt="The same hills in NISAR’s forest signal: the landslide’s track is a brown line through the green"><strong>No new scar</strong></div>
       <h3>Which slopes gave way?</h3>
-      <p class="where">On 99.5 km² of steep slopes at Wayanad, Kerala, in the 2026 monsoon</p>
-      <p>Landslides on forested slopes, each run tested for false alarms. The pale line in the picture is the slide of July 2024, still bare.</p></a>
+      <p class="where">On 92.6 km² of forested slopes at Wayanad, Kerala, in the 2026 monsoon</p>
+      <p>Landslides, each run tested for false alarms. The bare track of the July 2024 slide runs on across the line: pale in the photograph, brown in NISAR’s image.</p></a>
     <a class="plate" href="https://opensar-explorer.streamlit.app/disasters?hazard=earthquake">
-      <div class="pic"><img src="assets/img/plate_earthquakes.webp" width="1200" height="816" loading="lazy" alt="Snow-covered ranges and brown valleys of eastern Tibet on 27 October 2026"><strong>51 cm</strong></div>
+      <div class="pic" style="--cut:17%"><img src="assets/img/plate_earthquakes.webp" width="1200" height="907" loading="lazy" alt="Snow-covered ranges of eastern Tibet, photographed on 27 October 2026"><img class="map" src="assets/img/map_earthquakes.webp" width="1200" height="907" loading="lazy" alt="The same ranges as NISAR measured them: a red lobe that moved toward the satellite and a blue lobe that moved away, on either side of a grey gap"><strong>51 cm</strong></div>
       <h3>How far did the ground jump?</h3>
       <p class="where">Magnitude 7.0, eastern Tibet, 22 October 2026</p>
-      <p>Earthquakes: the shift in centimetres (here 47 cm toward the satellite on one side, 51 cm away on the other), and signs of damage.</p></a>
+      <p>Earthquakes: the shift in centimetres, and signs of damage. Here red moved up to 47 cm toward the satellite and blue 51 cm away. In the grey gap the ground changed too much to measure.</p></a>
     <a class="plate" href="https://opensar-explorer.streamlit.app/ground-motion">
-      <div class="pic"><img src="assets/img/plate_ground_motion.webp" width="1200" height="844" loading="lazy" alt="The streets of Mexico City around its airport and the green water of Lake Nabor Carrillo"><strong>28 cm a year</strong></div>
+      <div class="pic" style="--cut:36%"><img src="assets/img/plate_ground_motion.webp" width="1200" height="843" loading="lazy" alt="The streets of Mexico City around its airport, photographed on 1 November 2025"><img class="map" src="assets/img/map_ground_motion.webp" width="1200" height="843" loading="lazy" alt="The same streets by sinking speed: dark red around the old lake bed, pale on the hills"><strong>28 cm a year</strong></div>
       <h3>Is the city sinking?</h3>
       <p class="where">Mexico City, by the airport</p>
-      <p>Ground motion from pumping, mining and slow landslides, measured by two satellites and checked against GNSS stations.</p></a>
+      <p>Ground motion from pumping, mining and slow landslides, measured by two satellites and checked against GNSS stations. The redder, the faster.</p></a>
     <a class="plate" href="https://opensar-explorer.streamlit.app/forests">
-      <div class="pic"><img src="assets/img/plate_forests.webp" width="1200" height="847" loading="lazy" alt="Rainforest, tea gardens, a town and a sandy river near Dehing Patkai, Assam, on 18 October 2026"><strong>803 ha</strong></div>
+      <div class="pic" style="--cut:36%"><img src="assets/img/plate_forests.webp" width="1200" height="892" loading="lazy" alt="Rainforest, tea gardens, a town and a sandy river near Dehing Patkai, Assam, photographed on 18 October 2026"><img class="map" src="assets/img/map_forests.webp" width="1200" height="892" loading="lazy" alt="The same land by the wood it holds: dark green forest blocks, pale fields and river"><strong>803 ha</strong></div>
       <h3>What is still standing?</h3>
-      <p class="where">Forest in 2021, open land now, and missing from the global loss maps: Dehing Patkai, Assam</p>
-      <p>Forests: wood in tonnes per hectare, and fresh clearings dated between two passes.</p></a>
+      <p class="where">Forest in 2021, open land now, and not on the Global Forest Change maps: Dehing Patkai, Assam</p>
+      <p>Forests: wood in tonnes per hectare (darker green holds more), and fresh clearings dated between two passes.</p></a>
   </div>
 </div></section>
 
@@ -119,10 +123,10 @@
   <div class="slips">
     <h3>What it got wrong, and what changed</h3>
     <ul>
-      <li><p>Grass turning green after the rain passed for 17 landslides in Kullu.</p><p>Photographs of 13 of them showed no scar. Only forested slopes are checked now.</p></li>
+      <li><p>Grass turning green after the rain passed for 17 landslides in Kullu.</p><p>Photographs showed no scars. Now only forest is checked, until mid-November, and one uncertain spot of 1 ha is left.</p></li>
       <li><p>Frozen ground in Tibet passed for 3,216 landslides.</p><p>Each slope is now compared with the change around it.</p></li>
       <li><p>An earthquake’s half metre was folded into 5 cm.</p><p>The two sides of a rupture are now kept as they were measured.</p></li>
-      <li><p>A strict water level hid a real flood on the Kosi.</p><p>The level is now learned from the drier passes only.</p></li>
+      <li><p>Rice fields filled for planting were called flood.</p><p>On the Kosi plain in Bihar they made up most of 218 km², as photographs showed. One radar image can’t tell them from a flood, and each result now says so.</p></li>
     </ul>
   </div>
 </div></section>
@@ -191,8 +195,8 @@
   });
 
   // ---------------------------------------------------------------- the season, month-day
-  const NISAR = [["06-20", 25.5, 83.5], ["07-02", 79.5, 158.7], ["07-14", 102.3, 177.1], ["07-26", 242.8, 322.4], ["08-19", 181.1, 255.7], ["08-31", 96.7, 166.1], ["09-12", 85.9, 157.2],
-    ["09-24", 48, 116.9], ["10-06", 14.7, 73.5], ["10-18", 3, 45.8], ["10-30", 6.9, 56.2], ["11-11", 4.7, 50.2], ["11-23", 0, 57.1]]; // flooded land, all water (km²)
+  const NISAR = [["06-20", 25.5, 83.5, 17], ["07-02", 79.5, 158.7, 71.2], ["07-14", 102.3, 177.1, 73], ["07-26", 242.8, 322.4, 127.7], ["08-19", 181.1, 255.7, 98.7], ["08-31", 96.7, 166.1, 90.2],
+    ["09-12", 85.9, 157.2, 52], ["09-24", 48, 116.9, 28.4], ["10-06", 14.7, 73.5, 8.6], ["10-18", 3, 45.8, 1.6], ["10-30", 6.9, 56.2, 1.6], ["11-11", 4.7, 50.2, 0.5], ["11-23", 0, 57.1, 0]]; // land under water, all water, open water on land (km²)
   const CAMERA = [["06-04", 5], ["06-06", 32], ["06-09", 5], ["06-14", 0], ["06-19", 0], ["06-24", 0], ["06-26", 80], ["06-29", 0], ["07-04", 20], ["07-09", 0], ["07-14", 10], ["07-16", 0], ["07-19", 0],
     ["07-24", 0], ["07-29", 8], ["08-03", 21], ["08-05", 0], ["08-08", 0], ["08-13", 92], ["08-18", 55], ["08-23", 0], ["08-25", 0], ["08-28", 0], ["09-02", 1], ["09-07", 56], ["09-12", 0], ["09-14", 78],
     ["09-17", 25], ["09-22", 87], ["09-27", 63], ["10-02", 55], ["10-04", 19], ["10-07", 96], ["10-12", 99], ["10-17", 92], ["10-22", 99], ["10-24", 96], ["10-27", 98], ["11-01", 51], ["11-06", 80],
@@ -212,19 +216,20 @@
     const W = $("plot").clientWidth, big = W >= 760, H = big ? Math.min(400, W * .31) : 250, top = 14, y = v => H - v / 335 * (H - top), x = s => day(s) / SPAN * W;
     label();
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
-    const upper = NISAR.map(r => [x(r[0]), y(r[2])]), lower = NISAR.map(r => [x(r[0]), y(r[2] - r[1])]);
+    const upper = NISAR.map(r => [x(r[0]), y(r[2])]), lower = NISAR.map(r => [x(r[0]), y(r[2] - r[1])]), middle = NISAR.map(r => [x(r[0]), y(r[2] - r[1] + r[3])]);
     const path = p => p.map((q, i) => (i ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1)).join("");
     const shut = (p, q) => path(p) + path(q.slice().reverse()).replace("M", "L") + "Z", base = lower.map(q => [q[0], H]);
     const halo = 'paint-order="stroke" stroke="#fff" stroke-width="7" stroke-linejoin="round"';
     const peak = upper[3], text = (tx, ty, s, size, fill, more = "") => `<text x="${tx}" y="${ty}" font-size="${size}" fill="${fill}" ${more}>${s}</text>`;
     svg.innerHTML = [100, 200, 300].map(v => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#dde4ea"/>` + text(W, y(v) - 6, v + (v === 300 ? " km²" : ""), 13, "#5d6f80", 'text-anchor="end"')).join("")
-      + `<path d="${shut(upper, lower)}" fill="#2484e2"/><path d="${shut(lower, base)}" fill="#1c4f96"/><path d="${path(lower)}" fill="none" stroke="#fff" stroke-width="2"/>`
+      + `<path d="${shut(upper, middle)}" fill="#a5cff8"/><path d="${shut(middle, lower)}" fill="#2484e2"/><path d="${shut(lower, base)}" fill="#1c4f96"/>`
+      + [middle, lower].map(p => `<path d="${path(p)}" fill="none" stroke="#fff" stroke-width="2"/>`).join("")
       + upper.map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="4.5" fill="#2484e2" stroke="#fff" stroke-width="2"/>`).join("")
       + Object.entries(SEEN).map(([d, v]) => `<circle cx="${x(d)}" cy="${y(v)}" r="5.5" fill="#fff" stroke="#10212e" stroke-width="2"/>`).join("")
       + text(x("07-18"), peak[1] + (big ? 30 : 16), "243 km²", big ? 44 : 24, "#10212e", halo + ' text-anchor="end" font-family="Newsreader,Georgia,serif" letter-spacing="-.02em"')
-      + text(x("07-18"), peak[1] + (big ? 54 : 34), big ? "of land flooded on 26 July" : "26 July", big ? 15 : 13, "#46586a", halo + ' text-anchor="end"')
+      + text(x("07-18"), peak[1] + (big ? 54 : 34), big ? "of land under water on 26 July" : "26 July", big ? 15 : 13, "#46586a", halo + ' text-anchor="end"')
       + (big ? text(x("10-04"), y(152), "From October the camera counts", 14, "#46586a", halo) + text(x("10-04"), y(152) + 19, "25 to 50 km² more than the radar", 14, "#46586a", halo) : "")
-      + (big ? text(x("08-02"), y(180), "Flooded land", 16, "#fff", 'font-weight="600"') + text(x("08-02"), y(34), "Rivers and lakes", 16, "#fff", 'font-weight="600"') : "");
+      + (big ? text(x("07-29"), y(224), "Shallow water", 16, "#10212e", 'font-weight="600"') + text(x("07-29"), y(132), "Open water on land", 16, "#fff", 'font-weight="600"') + text(x("07-29"), y(34), "Rivers and lakes", 16, "#fff", 'font-weight="600"') : "");
   }
   new ResizeObserver(draw).observe($("plot"));
 
@@ -236,7 +241,7 @@
     const c = CAMERA[at], d = day(c[0]), n = near(NISAR, d), W = plot.clientWidth, px = d / SPAN * W;
     hair.hidden = tip.hidden = false; hair.style.left = px + "px";
     tip.style.left = Math.max(0, Math.min(W - 226, px < W / 2 ? px + 14 : px - 240)) + "px";
-    tip.innerHTML = `<div><b>${name(c[0])}, camera</b>${c[1]} % of the ground visible${SEEN[c[0]] ? `<br>${SEEN[c[0]]} km² of water in all` : ""}</div><div><b>${name(n[0])}, radar</b>${Math.round(n[1])} km² flooded<br>${Math.round(n[2])} km² of water in all</div>`;
+    tip.innerHTML = `<div><b>${name(c[0])}, camera</b>${c[1]} % of the ground visible${SEEN[c[0]] ? `<br>${SEEN[c[0]]} km² of water in all` : ""}</div><div><b>${name(n[0])}, radar</b>${Math.round(n[1])} km² of land under water<br>${Math.round(n[3])} km² of that open water<br>${Math.round(n[2])} km² with rivers and lakes</div>`;
   }
   const away = () => { hair.hidden = tip.hidden = true; };
   const point = e => { const d = (e.clientX - plot.getBoundingClientRect().left) / plot.clientWidth * SPAN; read(CAMERA.indexOf(near(CAMERA, d))); };
@@ -244,8 +249,8 @@
   plot.addEventListener("keydown", e => { const s = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (s) { e.preventDefault(); read(tip.hidden ? at : at + s); } });
   plot.addEventListener("blur", away);
 
-  $("numbers").innerHTML = "<thead><tr><th>Radar pass</th><th class=n>Flooded land, km²</th><th class=n>All water, km²</th><th>Nearest photograph</th><th class=n>Ground visible</th><th class=n>All water by camera, km²</th></tr></thead><tbody>"
-    + NISAR.map(r => { const c = near(CAMERA, day(r[0])); return `<tr><td>${name(r[0])}</td><td class=n>${r[1].toFixed(1)}</td><td class=n>${r[2].toFixed(1)}</td><td>${name(c[0])}</td><td class=n>${c[1]} %</td><td class=n>${SEEN[c[0]] || "not measured"}</td></tr>`; }).join("") + "</tbody>";
+  $("numbers").innerHTML = "<thead><tr><th>Radar pass</th><th class=n>Land under water, km²</th><th class=n>of it open, km²</th><th class=n>All water, km²</th><th>Nearest photograph</th><th class=n>Ground visible</th><th class=n>All water by camera, km²</th></tr></thead><tbody>"
+    + NISAR.map(r => { const c = near(CAMERA, day(r[0])); return `<tr><td>${name(r[0])}</td><td class=n>${r[1].toFixed(1)}</td><td class=n>${r[3].toFixed(1)}</td><td class=n>${r[2].toFixed(1)}</td><td>${name(c[0])}</td><td class=n>${c[1]} %</td><td class=n>${SEEN[c[0]] || "not measured"}</td></tr>`; }).join("") + "</tbody>";
 }
 </script>
 </body>
