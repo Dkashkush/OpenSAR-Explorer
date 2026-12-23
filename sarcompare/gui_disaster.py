@@ -348,7 +348,7 @@ def show_landslide_results(r):
     with st.container(border=True, key="panel_ls_map"):
         st.markdown("#### Map")
         st.caption("Red = possible landslide scar (click for details). Layers: the slopes checked, and how much the "
-                   "vegetation signal fell.")
+                   "forest signal fell.")
         show_map(landslide_map(r).get_root().render())  # built by the app; values in it are escaped
     if r.zones:
         with st.expander(f"Scars ({len(r.zones)}), largest first", expanded=True):
@@ -359,8 +359,8 @@ def show_landslide_results(r):
     with tabs[1]:
         if "maps" in fig:
             st.image(fig["maps"]["light"], width="stretch")
-            st.caption("Left and middle: NISAR's HV signal (bright = vegetation) before and after. Right: possible "
-                       "scars on the vegetated slopes that were checked.")
+            st.caption("Left and middle: NISAR's HV signal (bright = forest) before and after. Right: possible "
+                       "scars on the forested slopes that were checked.")
     with tabs[2]:
         if "check" in fig:
             st.image(fig["check"]["light"], width="stretch")
@@ -583,6 +583,6 @@ def page_disaster():
         st.markdown("#### Which hazard?")
         hazard = st.radio("Hazard", list(HAZARDS), horizontal=True, label_visibility="collapsed", key="d_hazard",
                           captions=["Where land went under water, for how long, and who lives there",
-                                    "Fresh scars on slopes after heavy rain",
+                                    "Fresh scars on forested slopes after heavy rain",
                                     "How the ground moved, possible damage, triggered landslides"])
     {"flood": page_flood, "landslide": page_landslide, "quake": page_quake}[HAZARDS[hazard]]()

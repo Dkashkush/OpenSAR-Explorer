@@ -1,0 +1,83 @@
+# Copyright (c) 2026 Deepa Kumari. All rights reserved. See LICENSE.
+# Exports the arrays behind the real pictures on the website and in the app, by repeating runs recorded in
+# docs/real-data-results.md on NISAR data (scripts/real_pictures.py). scripts/render_pictures.py draws the pictures.
+#
+# Needs the EARTHDATA_TOKEN repository secret. Run it: Actions tab -> "Real pictures" -> Run workflow.
+# Results: small .npz files, as a downloadable artifact and as git blobs of this repository (their IDs are on the
+# run's Summary page; blobs are plain file contents: no commit is made and no branch changes).
+
+name: Real pictures
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "What to export"
+        type: choice
+        options: [all, flood-maps, flood-images, quake, motion, forest]
+        default: all
+
+permissions:
+  contents: write  # to store the exported arrays as git blobs
+
+concurrency:
+  group: real-pictures
+  cancel-in-progress: false
+
+jobs:
+  export:
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [flood-maps, flood-images, quake, motion, forest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      EARTHDATA_TOKEN: ${{ secrets.EARTHDATA_TOKEN }}
+      TASK: ${{ matrix.task }}
+      WANTED: ${{ inputs.task }}
+    steps:
+      - name: Check the task and the Earthdata token
+        id: pick
+        run: |
+          if [ "$WANTED" != all ] && [ "$WANTED" != "$TASK" ]; then echo "run=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ -z "$EARTHDATA_TOKEN" ]; then echo "::error::EARTHDATA_TOKEN secret is not set."; exit 1; fi
+          echo "run=yes" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.pick.outputs.run == 'yes'
+
+      - uses: actions/setup-python@v5
+        if: steps.pick.outputs.run == 'yes'
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install
+        if: steps.pick.outputs.run == 'yes'
+        run: |
+          pip install -e .
+          sudo mkdir -p /mnt/sar && sudo chown "$USER" /mnt/sar
+
+      - name: Export
+        if: steps.pick.outputs.run == 'yes'
+        run: python scripts/real_pictures.py "$TASK" --out packs
+
+      - name: Store the arrays
+        if: steps.pick.outputs.run == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in packs/*.npz; do
+            python -c 'import base64,json,sys; print(json.dumps({"encoding":"base64","content":base64.b64encode(open(sys.argv[1],"rb").read()).decode()}))' "$f" > body.json
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input body.json --jq .sha)
+            echo "PACK $(basename "$f") $sha $(stat -c%s "$f")" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.pick.outputs.run == 'yes'
+        with:
+          name: pictures-${{ matrix.task }}
+          path: packs/
+          if-no-files-found: ignore
+          retention-days: 30

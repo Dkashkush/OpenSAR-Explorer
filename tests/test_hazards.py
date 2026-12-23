@@ -108,6 +108,15 @@ def test_landslide_demo_finds_the_scars_not_the_clearing(ls_run):
     assert 20 <= st["scar_ha"] <= 35  # the slides cover ~33 ha, of which ~27 ha on slopes over 15°
     assert st["signal_ratio"] > 3  # the cleared patch shows up only in the no-event check
     assert {z.label for z in r.zones} == {"clear"} and r.zones[0].area_ha > r.zones[-1].area_ha
+    # the steep pasture dries out after the rains and drops as much as a scar would, but grass slopes are not checked
+    from sarcompare.disaster.demo import LS_CRS, LS_PASTURE, HillScene
+
+    scene = HillScene.for_bbox()
+    X, Y = np.meshgrid(r.grid.x, r.grid.y)
+    pasture = np.hypot(X - scene.cx - LS_PASTURE[0], Y - scene.cy - LS_PASTURE[1]) < LS_PASTURE[2] - 80
+    assert str(r.grid.crs) == LS_CRS
+    assert np.nanmedian(r.drop[pasture]) > 4 and np.nanmedian(r.slope[pasture]) > 20
+    assert not r.eligible[pasture].any() and not r.scars[pasture].any() and st["not_checked_km2"] > 0.3
     assert any(z.people_near > 0 for z in r.zones)  # one scar is next to a village
     out = Path(r.outputs["report"]).parent
     for f in ("landslide_scars.tif", "hv_drop_db.tif", "landslide_scars.geojson", "metrics.json", "report.html",

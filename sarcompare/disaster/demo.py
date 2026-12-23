@@ -165,17 +165,18 @@ LS_BBOX = (76.05, 11.47, 76.17, 11.57)
 LS_CRS = "EPSG:32643"
 LS_DATES = [date(2026, 6, 14) + timedelta(days=12 * k) for k in range(7)]
 LS_EVENT = date(2026, 7, 30)  # between the 4th and 5th image
-LS_VERSION = "2"
+LS_VERSION = "3"
 # scars: centre offset from the scene centre (m), half-length along the slope, half-width (m)
 LS_SCARS = [(-2350, 900, 1000, 75), (240, -120, 260, 70), (2040, 3040, 180, 60)]
+LS_PASTURE = (4500, 0, 380)  # a steep grass slope (offset from the centre, radius, m) that dries out after the rains
 
 
 @dataclass
 class HillScene:
     """Forested ridges with villages on the lower slopes and a flat farmed valley to the south. Three slopes fail
-    after the event (one long debris flow, two smaller slides); before it, a patch of slope forest is cleared
-    between the 2nd and 3rd image and valley fields are harvested, the kind of change the checks must see as
-    noise."""
+    after the event (one long debris flow, two smaller slides). Three look-alikes must not be reported: before the
+    event a patch of slope forest is cleared between the 2nd and 3rd image and valley fields are harvested, and after
+    it a steep pasture dries out, which lowers its signal as much as a landslide would (the real lesson from Kullu)."""
 
     cx: float
     cy: float
@@ -199,8 +200,9 @@ class HillScene:
         for vx, vy in ((-3000, -2600), (2500, -2900), (2350, 2700)):
             villages |= (u - vx) ** 2 + (v - vy) ** 2 < 300 ** 2
         z = self.height(x, y)
-        grass = (z > 1650) & ~valley
-        return {"valley": valley, "village": villages, "grass": grass & ~villages,
+        pasture = (u - LS_PASTURE[0]) ** 2 + (v - LS_PASTURE[1]) ** 2 < LS_PASTURE[2] ** 2
+        grass = ((z > 1650) | pasture) & ~valley
+        return {"valley": valley, "village": villages, "grass": grass & ~villages, "pasture": pasture & ~villages,
                 "forest": ~valley & ~villages & ~grass, "crop": valley & ~villages}
 
     def scar(self, x, y, i: int):
@@ -228,6 +230,8 @@ class HillScene:
             for i in range(len(LS_SCARS)):
                 bare |= self.scar(x, y, i)
         hh, hv = np.where(bare, bare_hh, hh), np.where(bare, bare_hv, hv)
+        if LS_DATES[k] > LS_EVENT:
+            hh, hv = np.where(m["pasture"], hh - 3.0, hh), np.where(m["pasture"], hv - 5.0, hv)
         hh = hh + rng.normal(0, 0.4, hh.shape)  # image-to-image change (moisture, wind)
         hv = hv + rng.normal(0, 0.4, hv.shape)
         sp = rng.gamma(4.8, 1 / 4.8, (2,) + hh.shape)
@@ -304,7 +308,7 @@ def landslide_demo_config(root: str | Path = "data/demo_landslide", output_dir: 
 
 
 # ---------------------------------------------------------------------- earthquake demo
-EQ_VERSION = "1"
+EQ_VERSION = "2"
 EQ_EVENT = {"id": "demo_quake", "time": "2026-07-30T03:12:00+00:00", "magnitude": 6.4, "depth_km": 12.0,
             "place": "synthetic demo, not a real earthquake"}
 EQ_TOWN = (2500, -2900)  # the village that is damaged

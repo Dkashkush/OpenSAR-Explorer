@@ -22,7 +22,7 @@ OpenSAR Explorer is built as a set of modules. Three are available now:
 > **Disasters module: floods, landslides, earthquakes.** Maps flooded land on every NISAR image (radar sees
 > through monsoon clouds and at night), how long it stayed under water, possible water under trees (which only
 > L-band radar sees), and the people, cropland and built-up land affected, checked against the 40-year JRC Global
-> Surface Water record. Finds fresh landslide scars on vegetated slopes after heavy rain, with a no-event check
+> Surface Water record. Finds fresh landslide scars on forested slopes after heavy rain, with a no-event check
 > that measures its own false alarms. For an earthquake from the USGS catalogue: how far the ground moved (NISAR
 > interferograms), possible damage in towns, and triggered landslides. See [Disasters](#disasters-module).
 
@@ -414,9 +414,10 @@ CWC and your state disaster management authority.
 
 1. **Images**: the NISAR GCOV images just before a heavy-rain day and just after it (or, for a whole monsoon, the
    first images of June and the last of the period), on one track; the median of each side removes speckle.
-2. **Slopes**: Copernicus DEM GLO-30, slopes steeper than 15°, vegetated before (ESA WorldCover and an HV level
-   vegetation has).
-3. **Scars**: cells whose HV (mostly the vegetation) fell by at least 3 dB, more than their normal ups and downs
+2. **Slopes**: Copernicus DEM GLO-30, slopes steeper than 15°, forested before (ESA WorldCover tree cover and an HV
+   level forest has). Grass, shrub and crop slopes are left out: their signal changes with the seasons as much as a
+   landslide would change it.
+3. **Scars**: cells whose HV (mostly trunks and branches) fell by at least 3 dB, more than their normal ups and downs
    between images (t score ≥ 2), in patches of at least 1 ha.
 4. **No-event check**: the same rule between images on the same side of the event, where no new landslide can
    appear, gives the false-alarm rate; the result is reported as signal vs noise. Drops on flat ground (harvest,

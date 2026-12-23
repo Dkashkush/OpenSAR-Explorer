@@ -110,7 +110,8 @@ jobs:
                          f"{', '.join(i['date'] for i in imgs if i['side'] == 'after')}\n")
               out.append("| | |\n|---|---|")
               for k, label, nd in (("regional_change_db", "Area-wide HV change (dB, removed)", 1),
-                                   ("eligible_km2", "Vegetated steep slopes checked (km²)", 1),
+                                   ("eligible_km2", "Forested steep slopes checked (km²)", 1),
+                                   ("not_checked_km2", "Steep grass, shrub, crop or bare slopes, not checked (km²)", 1),
                                    ("n_scars", "Possible scars", 0), ("n_clear", "of which clear", 0),
                                    ("scar_ha", "Scar area (ha)", 1), ("scar_share", "Share of slopes flagged", 4),
                                    ("no_event_share", "No-event false-alarm share", 4),

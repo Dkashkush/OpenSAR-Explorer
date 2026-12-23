@@ -177,7 +177,7 @@ def _show(ev):
 
 
 def cmd_landslide(args) -> int:
-    """Disasters module, landslides: fresh scars on vegetated slopes after a rain or earthquake date."""
+    """Disasters module, landslides: fresh scars on forested slopes after a rain or earthquake date."""
     from .disaster.demo import landslide_demo_config
     from .disaster.landslide import LandslideConfig, LandslidePipeline
     from .disaster.report import landslide_summary

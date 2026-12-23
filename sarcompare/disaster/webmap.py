@@ -112,7 +112,7 @@ def landslide_map(r) -> folium.Map:
     m, (w, s, e, n) = _new_map(r.config)
     one = lambda c: LinearSegmentedColormap.from_list("c", [c, c])  # noqa: E731
     url, bounds = _overlay(r.grid, np.where(r.eligible, 1.0, np.nan), one("#7fb069"), 0, 1, alpha=0.35)
-    folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Vegetated slopes checked", show=False,
+    folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Forested slopes checked", show=False,
                                       interactive=False, zindex=1).add_to(m)
     drop = np.where(r.eligible & (r.drop >= 1.5), r.drop, np.nan)
     if np.isfinite(drop).any():

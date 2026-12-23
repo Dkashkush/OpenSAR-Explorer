@@ -1,0 +1,210 @@
+# Copyright (c) 2026 Deepa Kumari. All rights reserved. See LICENSE.
+"""Export the arrays behind the real pictures on the website and in the app, from real NISAR runs.
+
+Reading NISAR needs the Earthdata token, which is kept only as a secret of the GitHub repository, so this runs
+there (Actions -> "Real pictures"). Each task repeats a run recorded in docs/real-data-results.md and writes small
+compressed arrays (.npz) instead of full products; scripts/render_pictures.py turns them into the pictures.
+
+    python scripts/real_pictures.py flood-maps   --out packs      # Morigaon: water and flood maps, pass by pass
+    python scripts/real_pictures.py flood-images --out packs      # Morigaon: radar images at 20 m, speckle-filtered
+    python scripts/real_pictures.py quake        --out packs      # Tibet M7.0: line-of-sight shift and coherence
+    python scripts/real_pictures.py motion       --out packs      # Mexico City: vertical rate, NISAR and Sentinel-1
+    python scripts/real_pictures.py forest       --out packs      # Dehing Patkai: biomass and forest loss
+
+``--demo`` runs the same task on the synthetic data (no account), to test this script.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+FLOOD = dict(name="morigaon_assam", aoi=[92.10, 26.10, 92.50, 26.40], start="2026-06-01", end="2026-11-30",
+             max_dates=18)
+FLOOD_DATES = ["2026-06-20", "2026-07-02", "2026-07-14", "2026-07-26", "2026-08-19", "2026-08-31", "2026-09-12",
+               "2026-09-24", "2026-10-06", "2026-10-18", "2026-10-30", "2026-11-11", "2026-11-23"]
+QUAKE = dict(id="us6000u43g", time="2026-10-22T14:33:00+00:00", lat=32.3547, lon=93.8178, depth_km=18.0,
+             magnitude=7.0, place="192 km ENE of Nagqu, China")
+FOREST = dict(name="dehing_patkai", aoi=[95.50, 27.20, 95.80, 27.40], start="2026-06-01", end="2026-11-30",
+              max_dates=12)
+
+
+def show(ev) -> None:
+    if getattr(ev, "progress", None) is None or ev.notes:
+        print(f"[{ev.stage}] {ev.message}", flush=True)
+    for n in ev.notes:
+        print("    " + str(n), flush=True)
+
+
+def q_db(db: np.ndarray) -> np.ndarray:
+    """Decibels as bytes: 0 = no data, then -35 dB + 0.25 dB per step."""
+    out = np.where(np.isfinite(db), np.clip(np.round((db + 35) / 0.25), 0, 254) + 1, 0)
+    return out.astype("uint8")
+
+
+def grid_info(grid) -> dict:
+    return dict(x0=float(grid.x[0] - grid.res / 2), y0=float(grid.y[0] + grid.res / 2), res=float(grid.res),
+                crs=str(grid.crs), ny=int(grid.shape[0]), nx=int(grid.shape[1]))
+
+
+def save(out: Path, name: str, **arrays) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"{name}.npz"
+    np.savez_compressed(path, **arrays)
+    print(f"wrote {path} ({path.stat().st_size / 1e6:.2f} MB)", flush=True)
+
+
+def multitemporal(db: np.ndarray, win: int = 7) -> np.ndarray:
+    """Multi-temporal speckle filter (Quegan & Yu 2001): each image keeps its own local mean; the fine detail comes
+    from the average over all dates of image / local mean, which averages the speckle away. For display only."""
+    import warnings
+
+    from scipy.ndimage import uniform_filter
+
+    lin = 10 ** (db / 10)
+    ok = np.isfinite(lin)
+    means = np.empty_like(lin, dtype="float32")
+    for k in range(len(lin)):
+        w = uniform_filter(ok[k].astype("float32"), win)
+        means[k] = np.where(w > 0.05, uniform_filter(np.where(ok[k], lin[k], 0).astype("float32"), win)
+                            / np.maximum(w, 1e-6), np.nan)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        detail = np.nanmean(lin / means, axis=0)
+        return np.where(ok, 10 * np.log10(means * detail), np.nan)
+
+
+def _flood_pipeline(demo: bool, **kw):
+    from sarcompare.disaster.pipeline import FloodConfig, FloodPipeline
+
+    if demo:
+        from sarcompare.disaster.demo import flood_demo_config
+
+        cfg = flood_demo_config()
+        for k, v in kw.items():
+            setattr(cfg, k, v)
+    else:
+        cfg = FloodConfig(**{**FLOOD, **kw})
+    p = FloodPipeline(cfg, on_event=show)
+    p.search()
+    if not demo:  # exactly the passes of the recorded run
+        p.result.products = [x for x in p.result.products if str(x.date1) in FLOOD_DATES]
+    print("passes:", sorted({str(x.date1) for x in p.result.products}), flush=True)
+    p.load()
+    return p
+
+
+def flood_maps(out: Path, demo: bool) -> None:
+    p = _flood_pipeline(demo)
+    p.reference()
+    p.water()
+    p.impacts()
+    r = p.result
+    bits = {k: np.packbits(getattr(r, k)) for k in ("water", "flood", "permanent")}
+    save(out, "flood_maps", **bits, shape=np.array(r.water.shape), hh=q_db(r.hh_db), hv=q_db(r.hv_db),
+         occurrence=np.nan_to_num(r.ref["occurrence"], nan=255).astype("uint8"),
+         meta=json.dumps(dict(grid=grid_info(r.grid), dates=[str(d) for d in r.dates], ref_index=r.ref_index,
+                              levels=[float(v) for v in r.levels], by_date=r.by_date, stats=r.stats), default=str))
+
+
+def flood_images(out: Path, demo: bool) -> None:
+    p = _flood_pipeline(demo, resolution_m=20.0)
+    r = p.result
+    meta = dict(grid=grid_info(r.grid), dates=[str(d) for d in r.dates])
+    hh = multitemporal(r.hh_db)
+    for k, d in enumerate(r.dates):  # one file per pass keeps each upload small
+        save(out, f"flood_hh_{d}", hh=q_db(hh[k]), meta=json.dumps(meta))
+    hv = multitemporal(r.hv_db)
+    mid = [k for k, d in enumerate(r.dates) if str(d) in ("2026-07-26", "2026-11-23")] or [0]
+    for k in mid:
+        save(out, f"flood_hv_{r.dates[k]}", hv=q_db(hv[k]), meta=json.dumps(meta))
+
+
+def quake(out: Path, demo: bool) -> None:
+    from sarcompare.disaster.quake import QuakeConfig, QuakeEvent, QuakePipeline, area_around
+
+    if demo:
+        from sarcompare.disaster.demo import quake_demo_config
+
+        cfg = quake_demo_config()
+    else:
+        ev = QuakeEvent.from_dict(QUAKE)
+        # a wider area than the recorded run, to show the whole pattern, at the interferogram's own 80 m posting
+        cfg = QuakeConfig(event=ev, aoi=area_around(ev, half_km=65), name="tibet_m7", resolution_m=80)
+    p = QuakePipeline(cfg, on_event=show)
+    p.deformation()
+    r = p.result
+    if r.los is None:
+        sys.exit("no interferogram across the earthquake could be read")
+    los = np.where(np.isfinite(r.los), np.clip(np.round(r.los * 1e4), -32000, 32000), -32768).astype("int16")
+    save(out, "quake_los", los=los, coherence=(np.nan_to_num(r.coh_co) * 200).astype("uint8"),
+         meta=json.dumps(dict(grid=grid_info(r.grid), pair=r.co_pair, stats=r.stats, event=r.event.to_dict()),
+                         default=str))
+
+
+def motion(out: Path, demo: bool) -> None:
+    from sarcompare.config import Config
+    from sarcompare.pipeline import Pipeline
+
+    if demo:
+        from sarcompare.demo import demo_config
+
+        cfg = demo_config()
+    else:
+        cfg = Config.from_yaml("examples/mexico_city.yaml")
+        cfg.start, cfg.end, cfg.max_pairs = cfg.start, type(cfg.start)(2026, 3, 1), 16  # the recorded period
+        if Path("/mnt/sar").is_dir():
+            cfg.data_dir = "/mnt/sar"
+    res = Pipeline(cfg).run(download=True)
+    arrays, info = {}, {}
+    for rm in res.rates:
+        mm = rm.rate.values * 1000
+        arrays[rm.sensor.lower().replace("-", "")] = np.where(np.isfinite(mm), np.clip(np.round(mm), -3000, 3000),
+                                                              -32768).astype("int16")
+        info[rm.sensor] = dict(pairs=rm.n_pairs, start=str(rm.date_start), end=str(rm.date_end),
+                               geometry=rm.geometry, component=rm.component, noise_mm=rm.noise_rate * 1000)
+    a = res.rates[0].rate
+    res_m = abs(float(a.x[1] - a.x[0]))
+    metrics = json.loads(Path(res.outputs["metrics"]).read_text()) if res.outputs.get("metrics") else {}
+    save(out, "motion_rates", **arrays,
+         meta=json.dumps(dict(grid=dict(x0=float(a.x.min()) - res_m / 2, y0=float(a.y.max()) + res_m / 2, res=res_m,
+                                        crs=str(a.rio.crs), ny=int(a.shape[0]), nx=int(a.shape[1]),
+                                        north_up=bool(a.y[0] > a.y[-1])),
+                              sensors=info, comparison=metrics.get("comparison"), gnss=metrics.get("gnss")),
+                         default=str))
+
+
+def forest(out: Path, demo: bool) -> None:
+    from sarcompare.biomass.pipeline import ForestConfig, ForestPipeline
+
+    if demo:
+        from sarcompare.biomass.demo import forest_demo_config
+
+        cfg = forest_demo_config()
+    else:
+        cfg = ForestConfig(**FOREST)
+    r = ForestPipeline(cfg, on_event=show).run()
+    agb = np.where(np.isfinite(r.agb), np.clip(np.round(r.agb), 0, 65000), 65535).astype("uint16")
+    save(out, "forest_biomass", agb=agb, saturated=np.packbits(np.nan_to_num(r.saturated).astype(bool)),
+         forest=np.packbits(r.forest), zones=np.nan_to_num(r.zone_map).astype("uint8"), hv=q_db(r.hv_now_db),
+         meta=json.dumps(dict(grid=grid_info(r.grid), dates=[str(d) for d in r.dates], stats=r.stats), default=str))
+
+
+TASKS = {"flood-maps": flood_maps, "flood-images": flood_images, "quake": quake, "motion": motion, "forest": forest}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("task", choices=list(TASKS))
+    ap.add_argument("--out", default="packs")
+    ap.add_argument("--demo", action="store_true", help="use the synthetic data (tests this script)")
+    a = ap.parse_args()
+    TASKS[a.task](Path(a.out), a.demo)
+
+
+if __name__ == "__main__":
+    main()

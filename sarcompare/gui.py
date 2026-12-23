@@ -823,13 +823,16 @@ def page_learn():
     with tabs[4]:
         st.markdown("### Landslides (Disasters module)")
         st.markdown(
-            "A landslide strips the trees, shrubs or crops off a slope. NISAR's cross-polarised L-band signal (**HV**) "
-            "comes mostly from vegetation, so it **falls by several dB** where a slope has failed, and stays low for "
+            "A landslide strips the trees off a slope. NISAR's cross-polarised L-band signal (**HV**) comes mostly "
+            "from trunks and branches, so it **falls by several dB** where a slope has failed, and stays low for "
             "months. The app compares the NISAR images before a heavy-rain day (or the start of the monsoon) with "
-            "those after it, on vegetated slopes steeper than 15° (from the Copernicus elevation model).\n\n"
+            "those after it, on forested slopes steeper than 15° (from the Copernicus elevation model).\n\n"
             "- **How sure?** The same rule is run between images on the *same* side of the event, where no new "
             "landslide can appear: what it finds there is noise. The result is reported as signal vs noise.\n"
-            "- **Look-alikes**: clearing, fire and harvest on a slope also remove vegetation.\n"
+            "- **Look-alikes**: felling and fire on a forested slope also lower the signal, so compare a possible scar "
+            "with a recent camera image.\n"
+            "- **Not checked**: grass, shrub and crop slopes. Their signal changes with the seasons as much as a "
+            "landslide would change it.\n"
             "- **Blind spots**: very steep slopes facing the radar or facing away from it can be distorted or "
             "hidden; landslides narrower than about 80 m are missed.")
         st.markdown("### Earthquakes (Disasters module)")
@@ -952,8 +955,8 @@ def page_help():
             "warnings come from the India Meteorological Department (IMD), the Central Water Commission (CWC) and "
             "your state disaster management authority."),
         "How does the app find landslides?": (
-            "On **Disasters → Landslides**, it compares NISAR's vegetation signal (HV) before and after a heavy-rain "
-            "day on slopes steeper than 15°: where a slope failed, the vegetation is gone and the signal falls by "
+            "On **Disasters → Landslides**, it compares NISAR's forest signal (HV) before and after a heavy-rain day "
+            "on forested slopes steeper than 15°: where a slope failed, the trees are gone and the signal falls by "
             "several dB. It also runs the same test between images with no event in between, to tell you how much "
             "of what it found could be noise."),
         "What can it tell me about an earthquake?": (

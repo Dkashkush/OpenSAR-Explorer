@@ -7,16 +7,22 @@ by several dB where a slope has failed, and stays low for months. The method:
 
 1. Take the NISAR images just before the trigger date (a cloudburst, a week of heavy rain, an earthquake) and just
    after it, and the median HV of each 40 m cell on each side (medians of several images remove radar speckle).
-2. A possible scar is a cell on a slope of at least ``min_slope_deg``, vegetated before (ESA WorldCover and an HV
-   level vegetation has), whose HV fell by at least ``drop_db``, by more than its normal ups and downs between
+2. A possible scar is a cell on a slope of at least ``min_slope_deg``, forested before (ESA WorldCover tree cover
+   and an HV level forest has), whose HV fell by at least ``drop_db``, by more than its normal ups and downs between
    images (a two-sample t score of at least ``z_min`` when each side has two or more images). Patches of at least
    ``min_area_ha`` are kept.
 3. Two checks with no event in them tell how much of that is noise:
    * the "no-event" test: the same rule between two groups of images on the same side of the trigger date
      (earlier vs later "before" images, earlier vs later "after" images). Scars found there are false alarms, so
      they give the false-alarm rate to expect on the real comparison;
-   * flat ground: drops of the same size on flat vegetated land, where landslides cannot happen (harvest,
-     clearing, flooding): the background of other changes.
+   * flat ground: drops of the same size in flat forest, where landslides cannot happen (clearing, flooding): the
+     background of other changes.
+
+Only forested slopes are checked. On grass, shrub and crop slopes the HV signal is weak and changes with the
+seasons (growth, drying, freezing) as much as a landslide would change it. The first runs over Kullu (Himachal
+Pradesh, 2026 monsoon) counted them and reported 17 scars; Sentinel-2 images showed every one that could be checked
+to be an open grass slope that had simply greened and dried. The no-event test cannot catch this when the 'before'
+and 'after' images come from different seasons, because each side is compared with itself.
 
 Limits: slopes facing the radar can be squeezed together (layover) and slopes facing away can be hidden (shadow); a
 cell there may be missing or unreliable. Landslides narrower than about two cells (80 m) are not mapped reliably.
@@ -46,7 +52,7 @@ from . import terrain as T
 __all__ = ["LandslideConfig", "LandslidePipeline", "LandslideResult", "NoGCOVError", "Scar", "scar_cells",
            "split_dates", "summary"]
 
-VEGETATION_HV_DB = -20.0  # bare soil and rock are darker than this in L-band HV
+FOREST_HV_DB = -16.0  # forest returns more L-band HV than this; grass, crops and bare ground mostly return less
 SNOW_ELEVATION_M = 3000  # above this, autumn and winter snow can mimic a scar
 
 
@@ -155,7 +161,7 @@ class LandslideResult:
     after: list[int] = field(default_factory=list)
     ref: dict = field(default_factory=dict)
     slope: np.ndarray | None = None
-    eligible: np.ndarray | None = None  # steep, vegetated before, seen on both sides
+    eligible: np.ndarray | None = None  # steep, forested before, seen on both sides
     drop: np.ndarray | None = None  # HV before minus after (dB)
     scars: np.ndarray | None = None  # final scar cells (patches of min size)
     scar_labels: np.ndarray | None = None
@@ -323,39 +329,45 @@ class LandslidePipeline(GCOVStages):
         hv = r.hv_db
         before_med = _side(hv, r.before)[0]
         wc = r.ref.get("worldcover")
-        veg = before_med >= VEGETATION_HV_DB
+        forest = before_med >= FOREST_HV_DB
         if wc is not None:
-            veg &= (np.nan_to_num(wc["tree"]) + np.nan_to_num(wc["crop"]) + np.nan_to_num(wc["open"])
-                    + np.nan_to_num(wc["wetland"]) + np.nan_to_num(wc["mangrove"])) >= 0.5
+            forest &= (np.nan_to_num(wc["tree"]) + np.nan_to_num(wc["mangrove"])) >= 0.5
         seen = np.isfinite(hv[r.before]).any(axis=0) & np.isfinite(hv[r.after]).any(axis=0)
         steep = np.nan_to_num(r.slope) >= cfg.min_slope_deg
         flat = np.isfinite(r.slope) & (r.slope < 5)
-        r.eligible = steep & veg & seen
+        r.eligible = steep & forest & seen
+        skipped_km2 = float((steep & seen & ~forest).sum() * r.grid.cell_ha / 100)
         min_cells = max(1, math.ceil(cfg.min_area_ha / r.grid.cell_ha))
-        around = (veg & seen, max(2, round(1500 / r.grid.res)))  # the typical change within ~1.5 km
+        around = (forest & seen, max(2, round(1500 / r.grid.res)))  # the typical change within ~1.5 km
         raw = _side(hv, r.before)[0] - _side(hv, r.after)[0]
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
-            regional = float(np.nanmedian(raw[veg & seen])) if (veg & seen).any() else 0.0
+            regional = float(np.nanmedian(raw[forest & seen])) if (forest & seen).any() else 0.0
         flag, r.drop = scar_cells(hv, r.before, r.after, r.eligible, cfg.drop_db, cfg.z_min, around)
         r.scars = keep_patches(flag, min_cells)
         elig = int(r.eligible.sum())
         share = float(r.scars.sum() / max(elig, 1))
         fa, n_tests = no_event_share(hv, r.before, r.after, r.eligible, cfg.drop_db, cfg.z_min, min_cells, around)
-        flat_veg = flat & veg & seen
-        fflag, _ = scar_cells(hv, r.before, r.after, flat_veg, cfg.drop_db, cfg.z_min, around)
-        flat_share = float(keep_patches(fflag, min_cells).sum() / max(int(flat_veg.sum()), 1)) if flat_veg.any() else None
+        flat_forest = flat & forest & seen
+        fflag, _ = scar_cells(hv, r.before, r.after, flat_forest, cfg.drop_db, cfg.z_min, around)
+        flat_share = (float(keep_patches(fflag, min_cells).sum() / int(flat_forest.sum())) if flat_forest.any()
+                      else None)
         ha = r.grid.cell_ha
         st = r.stats
-        st.update(regional_change_db=regional, eligible_km2=elig * ha / 100, scar_ha=float(r.scars.sum() * ha),
+        st.update(regional_change_db=regional, eligible_km2=elig * ha / 100, not_checked_km2=skipped_km2,
+                  scar_ha=float(r.scars.sum() * ha),
                   scar_share=share,
                   no_event_share=fa, no_event_tests=n_tests, flat_share=flat_share,
                   expected_false_ha=(fa * elig * ha) if fa is not None else None,
                   n_before=len(r.before), n_after=len(r.after))
         if fa is not None:
             st["signal_ratio"] = share / fa if fa > 0 else (math.inf if share > 0 else None)
-        notes = [Note("detect", INFO, f"Checked {elig * ha / 100:,.1f} km² of vegetated slopes steeper than "
+        notes = [Note("detect", INFO, f"Checked {elig * ha / 100:,.1f} km² of forested slopes steeper than "
                                       f"{cfg.min_slope_deg:g}° seen before and after {cfg.event_date}.")]
+        if skipped_km2 >= 0.1:
+            notes.append(Note("detect", INFO, f"Not checked: {skipped_km2:,.1f} km² of steep grass, shrub, crop or bare "
+                                              "slopes. Their radar signal changes with the seasons as much as a "
+                                              "landslide would change it, so a landslide there would be missed."))
         if fa is not None and fa == 0 and share == 0:
             notes.append(Note("detect", GOOD, "No scars across the event, and none in the no-event check (images on "
                                               "the same side of the event): the slopes look unchanged."))
@@ -373,14 +385,14 @@ class LandslidePipeline(GCOVStages):
             notes.append(Note("detect", WARN, "Only one image on each side of the event: the no-event check needs two "
                                               "on at least one side, so the false-alarm rate is unknown."))
         if abs(regional) >= 1.0:
-            notes.append(Note("detect", INFO, f"The whole area's vegetation signal {'fell' if regional > 0 else 'rose'} by "
+            notes.append(Note("detect", INFO, f"The whole area's forest signal {'fell' if regional > 0 else 'rose'} by "
                                               f"{abs(regional):.1f} dB between the two sets of images (season: snow, "
                                               "frozen or wet ground, crops). Each slope is measured against the change "
                                               "around it (within about 1.5 km), so this shared change is not counted."))
         if flat_share is not None:
-            notes.append(Note("detect", INFO, f"On flat vegetated land, where landslides cannot happen, {flat_share:.2%} "
-                                              "shows a drop as large (harvest, clearing, flooding): other changes "
-                                              "that can look like a scar."))
+            notes.append(Note("detect", INFO, f"In flat forest, where landslides cannot happen, {flat_share:.2%} shows "
+                                              "a drop as large (clearing, flooding): other changes that can look "
+                                              "like a scar."))
         unreliable = (fa is not None and fa > 0.01) or (flat_share is not None and flat_share > 0.02)
         st["reliable"] = not unreliable
         if unreliable:

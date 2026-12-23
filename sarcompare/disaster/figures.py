@@ -164,7 +164,7 @@ def ls_maps(r, theme="light"):
         im = ax.imshow(img, extent=ext, cmap=_grey(t), vmin=lo, vmax=hi, interpolation="nearest")
         _map_axes(ax, t, title)
     cb = fig.colorbar(im, ax=axes[1], shrink=0.8)
-    cb.set_label("HV backscatter (dB): bright = vegetation", color=t["ink2"], fontsize=8)
+    cb.set_label("HV backscatter (dB): bright = forest", color=t["ink2"], fontsize=8)
     cb.ax.tick_params(colors=t["muted"], labelsize=7)
     ax = axes[2]
     ax.imshow(shade, extent=ext, cmap="Greys_r", vmin=0, vmax=1, interpolation="bilinear")
@@ -173,7 +173,7 @@ def ls_maps(r, theme="light"):
               alpha=0.25, interpolation="nearest")
     ax.imshow(np.where(r.scars, 1.0, np.nan), extent=ext, cmap=LinearSegmentedColormap.from_list("x", [SCAR, SCAR]),
               vmin=0, vmax=1, interpolation="nearest")
-    handles = [plt.Rectangle((0, 0), 1, 1, color="#7fb069", alpha=0.5, label="Vegetated slopes checked"),
+    handles = [plt.Rectangle((0, 0), 1, 1, color="#7fb069", alpha=0.5, label="Forested slopes checked"),
                plt.Rectangle((0, 0), 1, 1, color=SCAR, label="Possible landslide scar")]
     leg = ax.legend(handles=handles, loc="lower left", fontsize=7, framealpha=0.85)
     leg.get_frame().set_facecolor(t["surface"])
