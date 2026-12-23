@@ -4,7 +4,8 @@
     python scripts/compare_camera.py packs           # folder with the maps that the Real pictures workflow exports
     python scripts/compare_camera.py packs kosi      # only this place
 
-1. Water: for each photograph and the NISAR pass nearest to it, how often the two agree on the ground that was visible.
+1. Water: for each photograph and the NISAR pass nearest to it, how often the two agree on the ground that was visible,
+   and how often they would agree if NISAR's water lay anywhere (the share of the ground that the camera's water covers).
 2. Rice: how green the land that was under water on 26 July became. Rice fields are filled for planting in July, green by
    September and harvested in November; that is how they are told from a flood afterwards.
 
@@ -75,16 +76,18 @@ def check(place: str, packs: Path) -> None:
               "never under water": ~water.any(0) & ~known}
     around = np.ones((3, 3), bool)
     print(f"{place}\nphotograph  NISAR       seen km²  haze  water: camera radar | camera confirms: same cell, within one "
-          "cell | vegetation index: " + ", ".join(f"{k} ({v.sum() * grid['res'] ** 2 / 1e6:.0f} km²)" for k, v in groups.items()))
+          "cell (by chance) | vegetation index: "
+          + ", ".join(f"{k} ({v.sum() * grid['res'] ** 2 / 1e6:.0f} km²)" for k, v in groups.items()))
     with ThreadPoolExecutor(3) as ex:
         shots = list(ex.map(lambda p: photograph(p[0], bbox, grid), pairs))
     for (day, passed), (share, seen, green, haze) in zip(pairs, shots):
         cam, rad = (share >= 0.5) & seen, water[dates.index(passed)] & seen
         near = binary_dilation(share >= 0.25, around)
         pct = [100 * a / max(b, 1) for a, b in ((cam.sum(), seen.sum()), (rad.sum(), seen.sum()),
-                                                ((cam & rad).sum(), rad.sum()), ((near & rad).sum(), rad.sum()))]
+                                                ((cam & rad).sum(), rad.sum()), ((near & rad).sum(), rad.sum()),
+                                                ((near & seen).sum(), seen.sum()))]
         print(f"{day}  {passed}  {seen.sum() * grid['res'] ** 2 / 1e6:8.0f}  {haze:4.1f}        {pct[0]:4.0f} % {pct[1]:4.0f} % |"
-              f"                  {pct[2]:4.0f} %           {pct[3]:4.0f} %         |                   "
+              f"                  {pct[2]:4.0f} %           {pct[3]:4.0f} %      ({pct[4]:.0f} %)      |                   "
               + "  ".join(f"{np.median(green[g & seen]):.2f}" for g in groups.values()) + ("  (hazy)" if haze > 5 else ""),
               flush=True)
 

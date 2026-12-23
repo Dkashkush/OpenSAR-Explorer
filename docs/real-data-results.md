@@ -279,20 +279,21 @@ From October the camera counts 25-50 km² more. Channels and wet fields narrower
 likely reason, but this has not been checked. Three clear-looking dates (26 June, 17 October, 6 November) are left out: a
 thin haze over the whole scene makes dry land read as water.
 
-**Cell by cell** (`scripts/compare_camera.py`, on the app's 40 m cells, only ground the camera could see):
+**Cell by cell** (`scripts/compare_camera.py`, on the app's 40 m cells, only ground the camera could see). In brackets: what
+chance would give, if NISAR's water lay anywhere:
 
 | Camera date, NISAR date | Ground seen | Under water: camera, NISAR | NISAR's water confirmed in the same cell | ... within one cell |
 |---|---|---|---|---|
-| 13 Aug, 19 Aug | 1,223 km² | 22 %, 18 % | 62 % | 83 % |
-| 14 Sep, 12 Sep | 1,018 km² | 13 %, 12 % | 63 % | 79 % |
-| 22 Sep, 24 Sep | 1,157 km² | 11 %, 8 % | 69 % | 79 % |
-| 12 Oct, 6 Oct | 1,333 km² | 8 %, 5 % | 67 % | 82 % |
-| 27 Oct, 30 Oct | 1,312 km² | 7 %, 4 % | 65 % | 76 % |
-| 13 Nov, 11 Nov | 1,344 km² | 7 %, 4 % | 62 % | 72 % |
-| 26 Nov, 23 Nov | 1,257 km² | 7 %, 4 % | 54 % | 69 % |
+| 13 Aug, 19 Aug | 1,223 km² | 22 %, 18 % | 62 % (22 %) | 83 % (49 %) |
+| 14 Sep, 12 Sep | 1,018 km² | 13 %, 12 % | 63 % (13 %) | 79 % (30 %) |
+| 22 Sep, 24 Sep | 1,157 km² | 11 %, 8 % | 69 % (11 %) | 79 % (25 %) |
+| 12 Oct, 6 Oct | 1,333 km² | 8 %, 5 % | 67 % (8 %) | 82 % (22 %) |
+| 27 Oct, 30 Oct | 1,312 km² | 7 %, 4 % | 65 % (7 %) | 76 % (19 %) |
+| 13 Nov, 11 Nov | 1,344 km² | 7 %, 4 % | 62 % (7 %) | 72 % (18 %) |
+| 26 Nov, 23 Nov | 1,257 km² | 7 %, 4 % | 54 % (7 %) | 69 % (19 %) |
 
-So the amount of water is right in August and September, and its place is right to about one cell. Single cells at the edges
-are not reliable.
+So in August and September the amount of water is about right, and most of it lies in the right place to within one cell.
+Single cells at the edges are not reliable.
 
 The peak itself has no photograph to check it. The camera glimpsed 96 km² on 29 July, three days later, but through haze:
 depending on where the line between water and land is drawn, 20 to 50 % of that ground reads as water (NISAR: 31 %), which

@@ -29,7 +29,8 @@ FLOOD = dict(name="morigaon_assam", aoi=[92.10, 26.10, 92.50, 26.40], start="202
              max_dates=18)
 FLOOD_DATES = ["2026-06-20", "2026-07-02", "2026-07-14", "2026-07-26", "2026-08-19", "2026-08-31", "2026-09-12",
                "2026-09-24", "2026-10-06", "2026-10-18", "2026-10-30", "2026-11-11", "2026-11-23"]
-KOSI = dict(name="kosi_bihar", aoi=[86.50, 25.80, 86.90, 26.15])
+KOSI = dict(name="kosi_bihar", aoi=[86.50, 25.80, 86.90, 26.15])  # mostly the farmed plain east of the embankments
+KOSI_RIVER = dict(name="kosi_river", aoi=[86.28, 25.70, 86.66, 26.06])  # the river between its embankments
 WAYANAD = dict(name="wayanad", aoi=[76.08, 11.43, 76.22, 11.53], flight_direction="ASCENDING")
 QUAKE = dict(id="us6000u43g", time="2026-10-22T14:33:00+00:00", lat=32.3547, lon=93.8178, depth_km=18.0,
              magnitude=7.0, place="192 km ENE of Nagqu, China")
@@ -132,6 +133,10 @@ def kosi(out: Path, demo: bool) -> None:
     flood_maps(out, demo, "kosi_maps", **({} if demo else KOSI))
 
 
+def kosi_river(out: Path, demo: bool) -> None:
+    flood_maps(out, demo, "kosi_river_maps", **({} if demo else KOSI_RIVER))
+
+
 def wayanad(out: Path, demo: bool) -> None:
     """The median of all passes of the 2026 monsoon at 20 m: speckle averages out, bare tracks stay dark."""
     from sarcompare.disaster.pipeline import FloodConfig, FloodPipeline
@@ -217,8 +222,8 @@ def forest(out: Path, demo: bool) -> None:
          meta=json.dumps(dict(grid=grid_info(r.grid), dates=[str(d) for d in r.dates], stats=r.stats), default=str))
 
 
-TASKS = {"flood-maps": flood_maps, "flood-images": flood_images, "kosi": kosi, "wayanad": wayanad, "quake": quake,
-         "motion": motion, "forest": forest}
+TASKS = {"flood-maps": flood_maps, "flood-images": flood_images, "kosi": kosi, "kosi-river": kosi_river,
+         "wayanad": wayanad, "quake": quake, "motion": motion, "forest": forest}
 
 
 def main() -> None:
