@@ -43,10 +43,11 @@ def maps(r, theme="light"):
     for ax, k, title in ((axes[0], r.ref_index, f"Driest image, {r.dates[r.ref_index]}"),
                          (axes[1], peak, f"Largest flood, {r.dates[peak]}")):
         ax.imshow(cube[k], extent=ext, cmap=_grey(t), vmin=lo, vmax=hi, interpolation="nearest")
-        w = np.where(r.water[k], 1.0, np.nan)
-        ax.imshow(w, extent=ext, cmap=LinearSegmentedColormap.from_list("w", ["#3d8bfd", "#3d8bfd"]), vmin=0, vmax=1,
-                  alpha=0.55, interpolation="nearest")
-        _map_axes(ax, t, title + " (blue = water)")
+        shallow = r.flood[k] & ~r.open_water[k] if r.open_water is not None else np.zeros_like(r.water[k])
+        for mask, colour, alpha in ((r.water[k] & ~shallow, "#3d8bfd", 0.55), (shallow, "#8cc4ff", 0.6)):
+            ax.imshow(np.where(mask, 1.0, np.nan), extent=ext, vmin=0, vmax=1, alpha=alpha, interpolation="nearest",
+                      cmap=LinearSegmentedColormap.from_list("w", [colour, colour]))
+        _map_axes(ax, t, title + (" (pale blue = shallow)" if shallow.any() else " (blue = water)"))
     ax = axes[2]
     ax.imshow(cube[r.ref_index], extent=ext, cmap=_grey(t), vmin=lo, vmax=hi, interpolation="nearest", alpha=0.5)
     normal = r.permanent | r.water[r.ref_index]
@@ -93,7 +94,14 @@ def timeline(r, theme="light"):
         ax.set_facecolor(t["surface"])
         ax.grid(axis="y", color=t["grid"], lw=0.5)
         ax.set_axisbelow(True)
-    axes[0].bar(dates, km2, width=width, color="#3d8bfd")
+    deep = [d["open_km2"] for d in r.by_date]
+    if all(v is not None for v in deep) and sum(deep) < 0.9 * sum(km2):  # much of it is shallow: show both parts
+        axes[0].bar(dates, deep, width=width, color="#2f7be6", label="open water")
+        axes[0].bar(dates, [a - b for a, b in zip(km2, deep)], bottom=deep, width=width, color="#a9d2ff",
+                    label="shallow or patchy water, such as rice fields filled for planting")
+        _legend(axes[0], t)
+    else:
+        axes[0].bar(dates, km2, width=width, color="#3d8bfd")
     axes[0].set_ylabel("flooded km²", fontsize=8)
     axes[0].set_title("Flooded land, image by image", fontsize=10, loc="left", color=t["ink"])
     peak = r.peak_index

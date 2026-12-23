@@ -14,6 +14,8 @@ from . import reference as R
 
 
 def plain_summary(r) -> list[tuple[str, str]]:
+    from .pipeline import shallow_text
+
     out: list[tuple[str, str]] = []
     st, dates = r.stats, r.dates
     if r.synthetic:
@@ -24,6 +26,8 @@ def plain_summary(r) -> list[tuple[str, str]]:
         people = f", home to about **{pk['people']:,.0f} people**" if pk.get("people") is not None else ""
         out.append((WARN, f"**Largest flood on {dates[r.peak_index]}: {pk['flood_km2']:,.1f} km² of land under "
                           f"water**{people}."))
+        if shallow_text(pk):
+            out.append((INFO, shallow_text(pk)))
         extra = []
         if st.get("cropland_max_ha"):
             extra.append(f"{st['cropland_max_ha']:,.0f} ha of cropland")
@@ -79,10 +83,10 @@ def build_report(r) -> str:
 
     rows = "".join(
         f"<tr><td>{e(d['date'])}{' (driest)' if i == r.ref_index else ''}</td><td>{num(d['water_km2'], 1)}</td>"
-        f"<td>{num(d['flood_km2'], 1)}</td><td>{num(d['people'])}</td><td>{num(d['cropland_ha'])}</td>"
+        f"<td>{num(d['flood_km2'], 1)}</td><td>{num(d['open_km2'], 1)}</td><td>{num(d['people'])}</td><td>{num(d['cropland_ha'])}</td>"
         f"<td>{'' if r.levels is None else num(float(r.levels[i]), 1)}</td></tr>"
         for i, d in enumerate(r.by_date))
-    by_date = ('<div class="scroll"><table><thead><tr><th>Image</th><th>Water (km²)</th><th>Flood (km²)</th>'
+    by_date = ('<div class="scroll"><table><thead><tr><th>Image</th><th>Water (km²)</th><th>Flood (km²)</th><th>of it open water (km²)</th>'
                "<th>People in flooded land</th><th>Cropland flooded (ha)</th><th>Water level (dB)</th></tr></thead>"
                f"<tbody>{rows}</tbody></table></div>")
     zrows = "".join(f"<tr><td>{z.id}</td><td>{z.area_ha:,.0f}</td><td>{z.lat:.4f}, {z.lon:.4f}</td><td>{z.first} → "

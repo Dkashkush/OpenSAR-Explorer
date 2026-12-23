@@ -51,8 +51,13 @@ def flood_map(r) -> folium.Map:
                                           interactive=False, zindex=3).add_to(m)
     if r.peak_index is not None:
         k = r.peak_index
-        url, bounds = _overlay(r.grid, np.where(r.water[k], 1.0, np.nan), one("#3d8bfd"), 0, 1, alpha=0.7)
-        folium.raster_layers.ImageOverlay(url, bounds=bounds, name=f"All water on {r.dates[k]} (largest flood)",
+        depth = np.where(r.water[k], 1.0, np.nan)
+        if r.open_water is not None:
+            depth[r.flood[k] & ~r.open_water[k]] = 0.0
+        blues = LinearSegmentedColormap.from_list("depth", ["#8cc4ff", "#2f7be6"])
+        url, bounds = _overlay(r.grid, depth, blues, 0, 1, alpha=0.7)
+        folium.raster_layers.ImageOverlay(url, bounds=bounds,
+                                          name=f"All water on {r.dates[k]}, the largest flood (pale = shallow or patchy)",
                                           show=False, interactive=False, zindex=4).add_to(m)
     folium.Rectangle([[s, w], [n, e]], color="#1f2933", weight=2, fill=False, tooltip="Analysis area").add_to(m)
     gj = zones_geojson(r)

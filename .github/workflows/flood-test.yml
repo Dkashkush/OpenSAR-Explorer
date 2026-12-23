@@ -110,7 +110,8 @@ jobs:
                          f"driest image {m['driest_image']}\n")
               out.append("| | |\n|---|---|")
               for k, label, nd in (("flood_max_km2", "Flooded at least once (km²)", 1), ("peak_date", "Largest flood", None),
-                                   ("peak_km2", "Largest flood (km²)", 1), ("people_max", "People in flooded land", 0),
+                                   ("peak_km2", "Largest flood (km²)", 1), ("peak_open_km2", "of it open water (km²)", 1),
+                                   ("people_max", "People in flooded land", 0),
                                    ("cropland_max_ha", "Cropland flooded (ha)", 0), ("built_max_ha", "Built-up flooded (ha)", 0),
                                    ("flooded_veg_max_km2", "Possible flooded vegetation (km²)", 1),
                                    ("water_detection", "Known water found (held out)", 2),
@@ -120,12 +121,12 @@ jobs:
                   v = st.get(k)
                   out.append(f"| {label} | {v if nd is None else f(v, nd)} |")
               out.append("\n### Image by image\n")
-              out.append("| image | water km² | flood km² | people | cropland ha | flooded veg km² | level dB | valid |")
-              out.append("|---|---|---|---|---|---|---|---|")
+              out.append("| image | water km² | flood km² | of it open water km² | people | cropland ha | flooded veg km² | level dB | valid |")
+              out.append("|---|---|---|---|---|---|---|---|---|")
               for i, d in enumerate(m["by_date"]):
                   lvl = m["water_levels_db"][i] if i < len(m["water_levels_db"]) else None
                   out.append(f"| {d['date']}{' (driest)' if d['date'] == m['driest_image'] else ''} | {f(d['water_km2'])} | "
-                             f"{f(d['flood_km2'])} | {f(d['people'], 0)} | {f(d['cropland_ha'], 0)} | "
+                             f"{f(d['flood_km2'])} | {f(d['open_km2'])} | {f(d['people'], 0)} | {f(d['cropland_ha'], 0)} | "
                              f"{f(d['flooded_veg_km2'])} | {lvl} | {imgs[i]['valid_fraction']} |")
               if m["zones"]:
                   out.append("\n### Largest zones by people (top 15)\n")

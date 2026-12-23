@@ -814,6 +814,9 @@ def page_learn():
             "Surface Water record shows as always wet, and checks itself on part of the area it did not learn from."
             "\n\n- **Flood** = water that is not there on the driest image of the period and is not a permanent river "
             "or lake. On a floodplain this includes the seasonal spreading of the river.\n"
+            "- **Rice fields** are filled with water for planting, in India mostly from June to August, and look like a "
+            "flood. The app shows separately how much of the water is open (as dark as the rivers) and how much is "
+            "shallow or patchy, as rice fields usually are.\n"
             "- **Under trees and tall crops** the L-band wave bounces off the water and the stems, so flooded "
             "vegetation looks **brighter**; the app marks it as possible flooded vegetation.\n"
             "- **People affected** come from a population map (where people live), so they are an estimate of "
@@ -950,6 +953,11 @@ def page_help():
             "maps water on every NISAR image, and calls water a flood where it is not there on the driest image of "
             "the period and is not a permanent river or lake. It checks itself on 30 % of the area it did not learn "
             "from, and counts people (HRSL map), cropland and built-up land (ESA WorldCover) in the flooded area."),
+        "Is all the flooded land really a flood?": (
+            "Not always. Farmers fill rice fields with water for planting, in India mostly from June to August, and a "
+            "radar image cannot tell those from a flood. The app shows how much of the water is as dark as the rivers "
+            "(open water) and how much is shallow or patchy, as rice fields usually are. If land floods every year at "
+            "planting time and is green two months later, it is probably rice."),
         "Can it warn me about a flood?": (
             "No. Satellites pass every few days, so the maps show where water was at each pass, after the fact. Flood "
             "warnings come from the India Meteorological Department (IMD), the Central Water Commission (CWC) and "
@@ -978,7 +986,8 @@ def page_help():
                                 "Why does the biomass map say 'at least' in dense forest?",
                                 "Is every 'new clearing' deforestation?",
                                 "Which forest data does the Forests & Biomass module use?"],
-        "🌊 Disasters": ["How does the app find floods?", "Can it warn me about a flood?",
+        "🌊 Disasters": ["How does the app find floods?", "Is all the flooded land really a flood?",
+                        "Can it warn me about a flood?",
                         "How does the app find landslides?", "What can it tell me about an earthquake?"],
         "⚖️ Using results responsibly": ["Can it predict disasters?", "Can I use this for decisions about safety?"],
     }

@@ -112,6 +112,7 @@ class FloodResult:
     water: np.ndarray | None = None  # (date, y, x) open water
     flood: np.ndarray | None = None  # (date, y, x) flood water (open)
     flooded_veg: np.ndarray | None = None  # (date, y, x) possible flooded vegetation
+    open_water: np.ndarray | None = None  # (date, y, x) flood water as dark as the rivers and lakes of that image
     permanent: np.ndarray | None = None
     ref_index: int | None = None
     days: np.ndarray | None = None  # days flooded per cell
@@ -213,6 +214,7 @@ class FloodPipeline(GCOVStages):
         if wc is not None:
             r.permanent |= np.nan_to_num(wc["water"]) >= 0.5
         r.flood = W.floods(r.water, r.ref_index, r.permanent)
+        r.open_water = W.open_water(cube, r.water, r.flood, r.permanent)
         notes = []
         # scored on the drier images: on a flood day, never-wet land may truly be under water
         ok = [c for c, dr in zip(r.checks, drier) if c is not None and dr] or [c for c in r.checks if c is not None]
@@ -264,6 +266,7 @@ class FloodPipeline(GCOVStages):
         for k, d in enumerate(dates):
             f = r.flood[k]
             row = {"date": str(d), "water_km2": float(r.water[k].sum() * ha / 100), "flood_km2": float(f.sum() * ha / 100),
+                   "open_km2": float(r.open_water[k].sum() * ha / 100) if r.open_water is not None else None,
                    "people": float(pop[f].sum()) if pop is not None else None,
                    "cropland_ha": float(crop[f].sum() * ha) if crop is not None else None,
                    "built_ha": float(built[f].sum() * ha) if built is not None else None,
@@ -281,7 +284,7 @@ class FloodPipeline(GCOVStages):
         peak = r.peak_index
         if peak is not None:
             st.update(peak_date=str(dates[peak]), peak_km2=r.by_date[peak]["flood_km2"],
-                      peak_people=r.by_date[peak]["people"])
+                      peak_people=r.by_date[peak]["people"], peak_open_km2=r.by_date[peak]["open_km2"])
         # zones: connected patches of land flooded at least once
         min_cells = max(1, math.ceil(cfg.min_zone_ha / ha))
         lab, n = label_zones(ever, min_cells)
@@ -309,6 +312,8 @@ class FloodPipeline(GCOVStages):
                     + (f", where about {pk['people']:,.0f} people live" if pk["people"] is not None else "")
                     + (f", including {pk['cropland_ha']:,.0f} ha of cropland" if pk["cropland_ha"] else "") + ".")
             notes.append(Note("impact", WARN, text))
+            if shallow_text(pk):
+                notes.append(Note("impact", INFO, shallow_text(pk)))
             notes.append(Note("impact", INFO,
                               f"Land flooded on at least one image: {st['flood_max_km2']:,.1f} km² in {len(zones)} "
                               f"zone{'s' if len(zones) != 1 else ''} of {cfg.min_zone_ha:g} ha or more"
@@ -411,6 +416,16 @@ class FloodPipeline(GCOVStages):
         self.figures()
         self.write_outputs()
         return self.result
+
+
+def shallow_text(row: dict) -> str:
+    """What to say when much of an image's flood is not open water; empty when nearly all of it is."""
+    flood, open_km2 = row["flood_km2"], row.get("open_km2")
+    if open_km2 is None or flood <= 0 or open_km2 > 0.9 * flood:
+        return ""
+    return (f"About {open_km2:,.0f} km² of that is as dark as open water. The other {flood - open_km2:,.0f} km² is shallow or "
+            "patchy water. Rice fields filled for planting (in India mostly June to August) look the same, and a radar "
+            "image cannot tell them from a flood.")
 
 
 def zones_geojson(r: FloodResult) -> dict:

@@ -124,13 +124,15 @@ def show_flood_results(r):
     with tabs[1]:
         if "maps" in fig:
             st.image(fig["maps"]["light"], width="stretch")
-            st.caption("Left: the driest image. Middle: the largest flood. Right: land flooded at least once, by how "
-                       "long it stayed under water.")
+            st.caption("Left: the driest image. Middle: the largest flood; the paler blue is shallow or patchy water, "
+                       "such as rice fields filled for planting. Right: land flooded at least once, by how long it "
+                       "stayed under water.")
     with tabs[2]:
         if "timeline" in fig:
             st.image(fig["timeline"]["light"], width="stretch")
         st.dataframe([{"Image": d["date"] + (" (driest)" if i == r.ref_index else ""), "Water (km²)": round(d["water_km2"], 1),
                        "Flood (km²)": round(d["flood_km2"], 1),
+                       "of it open water (km²)": None if d["open_km2"] is None else round(d["open_km2"], 1),
                        "People": None if d["people"] is None else round(d["people"]),
                        "Cropland (ha)": None if d["cropland_ha"] is None else round(d["cropland_ha"])}
                       for i, d in enumerate(r.by_date)], hide_index=True, width="stretch")

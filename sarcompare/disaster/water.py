@@ -36,7 +36,7 @@ import numpy as np
 from ..biomass.analysis import separate, spatial_blocks
 
 __all__ = ["WaterCheck", "check_image", "clean", "common_levels", "drier_images", "duration_days", "flooded_vegetation",
-           "floods", "median_db", "score",
+           "floods", "median_db", "open_water", "score",
            "reference_classes", "reference_index", "spatial_blocks", "stable_thresholds", "water_maps"]
 
 
@@ -191,6 +191,26 @@ def drier_images(water: np.ndarray, valid: np.ndarray) -> np.ndarray:
         common = valid.any(axis=0)
     shares = np.array([float(w[common].mean()) for w in water])
     return shares <= np.median(shares)
+
+
+OPEN_WATER_DB = 3.0  # on NISAR's 2026 monsoon images of Morigaon, 91-98 % of river and lake cells lie this near their median
+
+
+def open_water(cube_db: np.ndarray, water: np.ndarray, flood: np.ndarray, permanent: np.ndarray,
+               tol_db: float = OPEN_WATER_DB) -> np.ndarray | None:
+    """Flood cells about as dark as the rivers and lakes on the same image, shape (date, y, x).
+
+    The other flood cells are shallow or patchy water. Around Morigaon in July 2026 this was mostly rice land at planting
+    time: its echo then rose pass by pass until October, and photographs show it green by September and harvested in
+    November. None when an image shows too little known water to compare with.
+    """
+    out = np.zeros_like(flood)
+    for k, img in enumerate(cube_db):
+        known = img[permanent & water[k] & np.isfinite(img)]
+        if known.size < 100:
+            return None
+        out[k] = flood[k] & (img <= np.median(known) + tol_db)
+    return out
 
 
 def floods(water: np.ndarray, ref: int, permanent: np.ndarray) -> np.ndarray:

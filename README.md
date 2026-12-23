@@ -415,6 +415,8 @@ confirm a new clearing on optical images or in the field before acting on it.
    one-cell slivers at water edges (speckle) are removed. **Flooded vegetation** = HH at least 3 dB brighter than its
    dry level, and at least 2 dB more than HV (double bounce, not crop growth), in forest, wetland or mangrove within
    1 km of open water, reported as possible. Cropland is left out: rice paddies are flooded on purpose.
+   Flood water within 3 dB of the image's rivers and lakes counts as **open water**; the rest is shallow or patchy, above
+   all **rice fields filled for planting** (June to August), which a radar image cannot tell from a flood.
 5. **Impacts**: flooded area per image, how long each place stayed under water, people (HRSL), cropland and built-up
    land (ESA WorldCover); flood zones with dates, days, people and whether the place usually floods.
 6. **Outputs**: HTML report, GeoTIFFs (flood extent, days flooded, water on the worst day), CSV per image and per

@@ -72,6 +72,8 @@ def test_flood_demo_end_to_end(flood_run):
         assert Path(r.outputs[key]).is_file(), key
     rep = Path(r.outputs["report"]).read_text()
     assert "Synthetic demo data" in rep and "Disasters module" in rep and "Pekel" in rep
+    peak = r.by_date[r.peak_index]
+    assert peak["open_km2"] > 0.95 * peak["flood_km2"]  # the made-up flood is deep: nothing to say about rice fields
     gj = json.loads(Path(r.outputs["zones_geojson"]).read_text())
     assert gj["features"] and gj["features"][0]["geometry"]["type"] in ("Polygon", "MultiPolygon")
 
@@ -117,6 +119,24 @@ def test_two_frames_of_one_pass_are_joined(tmp_path):
     p.load()
     assert len(p.result.scenes) == 3 and p.result.scenes[0].frame == "13+14"
     assert np.isfinite(p.result.hh_db[0]).mean() > 0.9  # both halves present
+
+
+def test_shallow_water_is_told_from_open_water():
+    """Morigaon, July 2026: half of the land under water was rice land at planting time, brighter than the river."""
+    from sarcompare.disaster.pipeline import shallow_text
+    from sarcompare.disaster.water import open_water
+
+    rng = np.random.default_rng(1)
+    img = np.full((60, 60), -8.0)
+    img[:10], img[10:25], img[25:40] = -19.0, -18.0, -14.0  # river, flood beside it, planted fields
+    img += rng.normal(0, 0.6, img.shape)
+    river, flood = np.zeros((60, 60), bool), np.zeros((60, 60), bool)
+    river[:10], flood[10:40] = True, True
+    got = open_water(img[None], (river | flood)[None], flood[None], river)[0]
+    assert got[10:25].mean() > 0.97 and got[25:40].mean() < 0.03 and not got[:10].any() and not got[40:].any()
+    assert open_water(img[None], flood[None], flood[None], np.zeros_like(river)) is None  # no river to compare with
+    assert "129 km²" in shallow_text({"flood_km2": 242.8, "open_km2": 129.3})
+    assert shallow_text({"flood_km2": 75.0, "open_km2": 74.0}) == shallow_text({"flood_km2": 5, "open_km2": None}) == ""
 
 
 def test_token_is_never_written():
