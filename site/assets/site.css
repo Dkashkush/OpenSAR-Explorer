@@ -6,7 +6,7 @@
 @font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(fonts/inter-latin-600-normal.woff2) format("woff2")}
 @property --cut{syntax:"<percentage>";inherits:true;initial-value:52%}
 
-:root{color-scheme:light;--ink:#10212e;--ink2:#46586a;--line:#dde4ea;--mist:#f1f5f8;--water:#2484e2;--river:#1c4f96;--act:#cf4419;
+:root{color-scheme:light;--ink:#10212e;--ink2:#46586a;--line:#dde4ea;--mist:#f1f5f8;--water:#2484e2;--river:#1c4f96;--field:#ecc14a;--act:#cf4419;
   --serif:Newsreader,Georgia,"Times New Roman",serif;--sans:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
   --side:max(5vw,18px);--wide:1320px}
 *{box-sizing:border-box;min-width:0}
@@ -61,6 +61,7 @@ img{display:block;max-width:100%;height:auto}
 .fact strong{display:block;font:500 clamp(3.2rem,6vw,5.8rem)/.95 var(--serif);letter-spacing:-.03em;margin-bottom:12px}
 .fact p+p{margin-top:12px;font-size:.92rem;color:#d9e4ec}
 .key{display:inline-block;width:11px;height:11px;border-radius:3px;background:#4c9cec;margin-right:7px}
+.key.field{background:var(--field);margin-left:12px}
 .grip{position:absolute;z-index:3;top:0;bottom:0;left:var(--cut);width:52px;margin-left:-26px;cursor:ew-resize;touch-action:pan-y;-webkit-user-select:none;user-select:none;outline:0}
 .grip::before{content:"";position:absolute;left:25px;top:0;bottom:0;width:2px;background:#fff}
 .grip span{position:absolute;left:0;top:44%;width:52px;height:52px;border-radius:50%;background:#fff;box-shadow:0 6px 24px rgba(5,18,30,.32);display:grid;place-items:center}

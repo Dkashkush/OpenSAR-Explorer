@@ -95,25 +95,30 @@ def show_flood_results(r):
         for level, text in plain_summary(r):
             st.markdown(f"{ICON.get(level, 'ℹ️')} {text}")
     stt = r.stats
-    m = st.columns(5)
-    m[0].metric("Flooded at least once", f"{stt.get('flood_max_km2', 0):,.1f} km²")
-    peak = r.dates[r.peak_index] if r.clear else None
-    m[1].metric(f"Largest flood ({peak:%Y})" if peak else "Largest flood", f"{peak:%d %b}" if peak else "none clear",
-                help=f"Image with the most flooded land: {peak}" if peak else "No image shows more water on land than the "
-                     "app finds by mistake on an ordinary day.")
-    m[2].metric("People living there", f"{stt['people_max']:,.0f}" if stt.get("people_max") is not None else "n/a",
-                help="From the HRSL population map: where people live, not who was there on the day.")
-    m[3].metric("Cropland flooded", f"{stt['cropland_max_ha']:,.0f} ha" if stt.get("cropland_max_ha") is not None
-                else "n/a")
-    m[4].metric("Water check", f"{stt['water_balanced_accuracy']:.0%}" if "water_balanced_accuracy" in stt else "n/a",
-                help="How well known water and dry land are told apart, on parts of the area not used for training.")
+    m = st.columns(5 if r.clear else 3)
+    if r.clear:
+        peak = r.dates[r.peak_index]
+        m[0].metric("Flooded at least once", f"{stt['flood_max_km2']:,.1f} km²")
+        m[1].metric(f"Largest flood ({peak:%Y})", f"{peak:%d %b}", help=f"Image with the most flooded land: {peak}")
+        m[2].metric("People living there", f"{stt['people_max']:,.0f}" if stt.get("people_max") is not None else "n/a",
+                    help="From the HRSL population map: where people live, not who was there on the day.")
+        m[3].metric("Cropland flooded", f"{stt['cropland_max_ha']:,.0f} ha" if stt.get("cropland_max_ha") is not None
+                    else "n/a")
+    else:
+        m[0].metric("Largest flood", "none clear", help="No image shows clearly more water on land than the app finds by "
+                                                        "mistake on an ordinary day.")
+        m[1].metric("Rice planting, not a flood", f"{stt['rice_km2']:,.0f} km²" if stt.get("rice_km2") else "none seen",
+                    help=f"The most on one image, {stt['rice_date']}" if stt.get("rice_km2") else None)
+    m[-1].metric("Water check", f"{stt['water_balanced_accuracy']:.0%}" if "water_balanced_accuracy" in stt else "n/a",
+                 help="How well known water and dry land are told apart, on parts of the area not used for training.")
     with st.container(border=True, key="panel_flood_map"):
         st.markdown("#### Map")
         st.caption("Dark navy = normal rivers and lakes; blue = flooded land (darker = longer); yellow = rice fields being "
                    "planted, not counted as flood; teal = possible water under vegetation. Click a zone for details.")
         show_map(flood_map(r).get_root().render())  # built by the app; values in it are escaped
     if r.zones:
-        with st.expander(f"Flood zones ({len(r.zones)}), most people first", expanded=True):
+        with st.expander(f"{'Flood zones' if r.clear else 'Patches that looked flooded, many probably by mistake'} "
+                         f"({len(r.zones)}), most people first", expanded=r.clear):
             st.dataframe([{"Zone": z.id, "Area (ha)": round(z.area_ha), "Latitude": round(z.lat, 4),
                            "Longitude": round(z.lon, 4), "Under water": f"{z.first} → {z.last}",
                            "Days": round(z.days), "People": round(z.people), "Cropland (ha)": round(z.cropland_ha),

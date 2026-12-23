@@ -339,10 +339,11 @@ class FloodPipeline(GCOVStages):
             notes.append(Note("impact", WARN, text) if r.clear else Note("impact", INFO, unclear_text(r)))
             notes += [Note("impact", INFO, t) for t in water_texts(r)]
             notes.append(Note("impact", INFO,
-                              f"Land flooded on at least one image: {st['flood_max_km2']:,.1f} km² in {len(zones)} "
-                              f"zone{'s' if len(zones) != 1 else ''} of {cfg.min_zone_ha:g} ha or more"
+                              f"Land {'flooded' if r.clear else 'that looked flooded'} on at least one image: "
+                              f"{st['flood_max_km2']:,.1f} km² in {len(zones)} zone{'s' if len(zones) != 1 else ''} of "
+                              f"{cfg.min_zone_ha:g} ha or more"
                               + (f"; about {st['people_max']:,.0f} people live there" if st["people_max"] is not None
-                                 else "") + "."))
+                                 else "") + ("." if r.clear else ". Much of it is probably a mistake.")))
             seasonal = sum(z.area_ha * z.share_seasonal for z in zones) / max(sum(z.area_ha for z in zones), 1e-9)
             notes.append(Note("impact", INFO,
                               f"{seasonal:.0%} of the flooded land floods often in the JRC record (seasonal floodplain); "

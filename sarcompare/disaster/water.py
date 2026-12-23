@@ -227,7 +227,7 @@ def rice_planting(hh_db: np.ndarray, hv_db: np.ndarray, flood: np.ndarray, dates
 
     Checked against Sentinel-2 photographs of the 2026 monsoon. On the Kosi plain (Bihar) this takes out 203 of the
     218 km² of "flood" of 26 July: bare fields on 25 July, green on 19 August, harvested by 12 November. Around Morigaon
-    (Assam), where the camera saw a real flood in August, it takes out 48 of 243 km², harvested by 26 November. Between
+    (Assam), where the camera saw a real flood in August, it takes out 47 of 243 km², harvested by 26 November. Between
     11 and 13 dB the first figure moves by 3 km²; the second by 30, so where rice is sown thinly some of it is missed.
     """
     from scipy.ndimage import uniform_filter

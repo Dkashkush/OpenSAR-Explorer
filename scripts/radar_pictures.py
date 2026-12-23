@@ -6,7 +6,7 @@
 
 Then run `python scripts/camera_pictures.py app` for the app's smaller copies. The land is NISAR's radar image, tinted
 green (bright: villages and trees, dark: fields). The water is what the app finds in it, with the same method and the
-same levels as the recorded run: paler where the echo is brighter, which means shallow or patchy water.
+same levels as the recorded run: flood in blue, paler where the echo is brighter, and rice fields being planted in yellow.
 """
 
 from __future__ import annotations
@@ -59,13 +59,14 @@ def ground(hh: np.ndarray) -> np.ndarray:
     return ramp(hh, (-17, "#0f241b"), (-12.4, "#2c5540"), (-8.5, "#5d8a5c"), (-4.6, "#b9c99a"), (-1.5, "#faf6e6"))
 
 
-def land_and_water(hh, new, known, grid, f, blur) -> np.ndarray:
-    """The radar image in greens, with the water over it: ``new`` on land, ``known`` in rivers and lakes."""
+def land_and_water(hh, flooded, fields, known, grid, f, blur) -> np.ndarray:
+    """The radar image in greens, and over it the flooded land, the rice fields being planted, the rivers and lakes."""
     img = ground(hh)
     calm = blur(np.nan_to_num(hh, nan=-15), 1.2)
-    for mask, colour in ((new, ramp(calm, (-20, "#1b66c2"), (-16.5, "#2c86e2"), (-13, "#7dbdf6"))),
+    for mask, colour in ((fields, ramp(calm, (-20, "#d9a520"), (-13, "#f4cf62"))),
+                         (flooded, ramp(calm, (-20, "#1b66c2"), (-16.5, "#2c86e2"), (-13, "#7dbdf6"))),
                          (known, ramp(calm, (-20, "#123c7a"), (-13, "#2a62ad")))):
-        edge = blur(np.nan_to_num(onto(mask, grid, f)), 0.6)
+        edge = blur(np.nan_to_num(onto(mask.astype(float), grid, f)), 0.6)
         a = 0.92 * np.clip((edge - 0.3) / 0.4, 0, 1)
         img = img * (1 - a) + colour * a
     return img
@@ -73,7 +74,7 @@ def land_and_water(hh, new, known, grid, f, blur) -> np.ndarray:
 
 def flood(packs: Path, out: Path) -> None:
     """Morigaon at the peak of the 2026 monsoon, at 20 m, on the frame of the opening photographs."""
-    from scipy.ndimage import gaussian_filter
+    from scipy.ndimage import gaussian_filter, uniform_filter
 
     from sarcompare.disaster import water as W
 
@@ -83,21 +84,26 @@ def flood(packs: Path, out: Path) -> None:
     files = [np.load(packs / f"flood_hh_{d}.npz") for d in dates]
     fine = json.loads(str(files[0]["meta"]))["grid"]
     cube = np.stack([decibels(p["hh"]) for p in files])
-    known = np.unpackbits(z["permanent"])[:coarse["ny"] * coarse["nx"]].reshape(coarse["ny"], coarse["nx"])
+    k, shape = dates.index(PEAK), (coarse["ny"], coarse["nx"])
+    known = np.unpackbits(z["permanent"])[:shape[0] * shape[1]].reshape(shape)
+    planted, flooded = (np.unpackbits(z[n])[:len(dates) * shape[0] * shape[1]].reshape(-1, *shape)[k].astype("float32")
+                        for n in ("rice", "flood"))
+    planted = uniform_filter(planted, 5) > uniform_filter(flooded, 5)  # the finer cells follow the 40 m map
     y = fine["y0"] - (np.arange(fine["ny"]) + 0.5) * fine["res"]
     x = fine["x0"] + (np.arange(fine["nx"]) + 0.5) * fine["res"]
-    known = known[np.ix_(np.clip((coarse["y0"] - y) // coarse["res"], 0, coarse["ny"] - 1).astype(int),
-                         np.clip((x - coarse["x0"]) // coarse["res"], 0, coarse["nx"] - 1).astype(int))].astype(bool)
+    at = np.ix_(np.clip((coarse["y0"] - y) // coarse["res"], 0, shape[0] - 1).astype(int),
+                np.clip((x - coarse["x0"]) // coarse["res"], 0, shape[1] - 1).astype(int))
+    known, planted = known[at].astype(bool), planted[at]
     wet = W.water_maps(cube, np.array(meta["levels"]))
-    new = W.floods(wet, meta["ref_index"], known)
-    k = dates.index(PEAK)
-    print(f"land under water on {PEAK}: {new[k].sum() * fine['res'] ** 2 / 1e6:.0f} km² at {fine['res']:.0f} m, "
-          f"{meta['by_date'][k]['flood_km2']:.0f} km² in the recorded run")
+    new = W.floods(wet, meta["ref_index"], known)[k]
+    for what, mask, key in (("flood", new & ~planted, "flood_km2"), ("rice planting", new & planted, "rice_km2")):
+        print(f"{what} on {PEAK}: {mask.sum() * fine['res'] ** 2 / 1e6:.0f} km² at {fine['res']:.0f} m, "
+              f"{meta['by_date'][k].get(key) or 0:.0f} km² in the recorded run")
 
     f = Frame(MORIGAON, 12.5)
     f = f.part(*(round(v * n) for v, n in zip(OPENING, (f.nx, f.nx, f.ny, f.ny))))
     hh = onto(cube[k], fine, f, "cubic")
-    img = land_and_water(hh, new[k].astype(float), (wet[k] & ~new[k]).astype(float), fine, f, gaussian_filter)
+    img = land_and_water(hh, new & ~planted, new & planted, wet[k] & ~new, fine, f, gaussian_filter)
     img = np.clip(img, 0, 255).astype("uint8")
     save(img, out / "morigaon_radar.webp", 2000, 52)
     save(img, out / "morigaon_radar_small.webp", 1100, 52)
@@ -140,7 +146,8 @@ def forest(packs: Path, out: Path) -> None:
 
 
 def stay(packs: Path, out: Path) -> None:
-    """How long the land near Morigaon was under water, June to November 2026: the darker the blue, the longer."""
+    """How long the land near Morigaon was flooded, June to November 2026: the darker the blue, the longer. Rice fields
+    being planted are yellow."""
     from scipy.ndimage import gaussian_filter
 
     from sarcompare.disaster.water import duration_days
@@ -148,7 +155,8 @@ def stay(packs: Path, out: Path) -> None:
     z = np.load(packs / "flood_maps.npz")
     meta, shape = json.loads(str(z["meta"])), tuple(int(v) for v in z["shape"])
     grid, f = meta["grid"], plate("floods")
-    flood, water = (np.unpackbits(z[k])[:int(np.prod(shape))].reshape(shape).astype(bool) for k in ("flood", "water"))
+    flood, rice, water = (np.unpackbits(z[k])[:int(np.prod(shape))].reshape(shape).astype(bool)
+                          for k in ("flood", "rice", "water"))
     known = np.unpackbits(z["permanent"])[:shape[1] * shape[2]].reshape(shape[1:]).astype(bool) | water[meta["ref_index"]]
     days = duration_days(flood, meta["dates"])
     fine = np.load(packs / "flood_hh_2026-08-19.npz")
@@ -156,8 +164,8 @@ def stay(packs: Path, out: Path) -> None:
     near = gaussian_filter(np.where(days > 0, days, 0).astype("float32"), 1.0) / np.maximum(
         gaussian_filter((days > 0).astype("float32"), 1.0), 1e-3)
     blue = ramp(onto(near, grid, f), (12, "#9fcdf9"), (30, "#58a5ef"), (55, "#2277d2"), (110, "#174f9f"))
-    navy = np.array([18, 52, 108], "float32")[:, None, None]
-    for mask, colour in ((days > 0, blue), (known & ~(days > 0), navy)):
+    navy, yellow = (np.array(c, "float32")[:, None, None] for c in ((18, 52, 108), (236, 193, 74)))
+    for mask, colour in ((rice.any(0) & ~known, yellow), (days > 0, blue), (known & ~(days > 0), navy)):
         edge = gaussian_filter(np.nan_to_num(onto(mask.astype(float), grid, f)), 0.8)
         a = 0.94 * np.clip((edge - 0.3) / 0.4, 0, 1)
         img = img * (1 - a) + colour * a

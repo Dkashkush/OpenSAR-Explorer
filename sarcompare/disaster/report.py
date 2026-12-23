@@ -67,15 +67,15 @@ def build_report(r) -> str:
     w, s, ea, n = cfg.get_aoi().bounds
     fig = r.figures
     tiles = []
-    if st.get("flood_max_km2") is not None:
-        tiles.append((f"{st['flood_max_km2']:,.1f} km²", "Flooded at least once"))
-    if st.get("peak_date"):
-        tiles.append((st["peak_date"], "Largest flood") if r.clear else ("none", "Clear flood"))
+    if r.clear:
+        tiles += [(f"{st['flood_max_km2']:,.1f} km²", "Flooded at least once"), (st["peak_date"], "Largest flood")]
+    else:
+        tiles.append(("none", "Clear flood"))
     if st.get("rice_km2"):
         tiles.append((f"{st['rice_km2']:,.0f} km²", "Rice planting, not counted"))
-    if st.get("people_max") is not None:
+    if r.clear and st.get("people_max") is not None:
         tiles.append((f"{st['people_max']:,.0f}", "People living in flooded land"))
-    if st.get("cropland_max_ha") is not None:
+    if r.clear and st.get("cropland_max_ha") is not None:
         tiles.append((f"{st['cropland_max_ha']:,.0f} ha", "Cropland flooded"))
     if "water_balanced_accuracy" in st:
         tiles.append((f"{st['water_balanced_accuracy']:.0%}", "Water check, held-out"))

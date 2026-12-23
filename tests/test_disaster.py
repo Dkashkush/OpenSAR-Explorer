@@ -194,12 +194,15 @@ def test_token_is_never_written():
     assert "earthdata_token" not in cfg.to_dict() and "secret-abc" not in repr(cfg)
 
 
-def _flood_results_page(data_dir, out_dir):
+def _flood_results_page(data_dir, out_dir, error_km2=None):
     from sarcompare.disaster.demo import flood_demo_config
     from sarcompare.disaster.pipeline import FloodPipeline
     from sarcompare.gui_disaster import show_flood_results
 
-    show_flood_results(FloodPipeline(flood_demo_config(data_dir, out_dir)).run())
+    r = FloodPipeline(flood_demo_config(data_dir, out_dir)).run()
+    if error_km2 is not None:
+        r.stats["error_km2"] = error_km2
+    show_flood_results(r)
 
 
 def test_flood_results_page(tmp_path):
@@ -211,6 +214,19 @@ def test_flood_results_page(tmp_path):
     assert not at.exception, at.exception
     labels = {m.label: m.value for m in at.metric}
     assert labels["Flooded at least once"].endswith("km²") and labels["Largest flood (2026)"] in ("26 Jul", "07 Aug")
+
+
+def test_flood_results_page_without_a_clear_flood(tmp_path):
+    """When the app's own mistakes are as large as the flood, the page counts no people or fields as flooded."""
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_function(_flood_results_page, default_timeout=300,
+                               args=(str(tmp_path / "data"), str(tmp_path / "out"), 100.0))
+    at.run()
+    assert not at.exception, at.exception
+    labels = {m.label: m.value for m in at.metric}
+    assert labels["Largest flood"] == "none clear" and labels["Rice planting, not a flood"] == "2 km²"
+    assert "People living there" not in labels and any("No clear flood" in m.value for m in at.markdown)
 
 
 def _disaster_page():
