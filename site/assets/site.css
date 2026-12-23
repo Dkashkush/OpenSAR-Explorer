@@ -49,19 +49,19 @@ img{display:block;max-width:100%;height:auto}
 .open{position:relative;height:min(calc(100svh - 68px),940px);min-height:640px;overflow:hidden;--pos:50% 50%;transition:--cut 1.9s cubic-bezier(.65,0,.15,1)}
 .open.hold{transition:none}
 .open.shut{--cut:100%}
-.open .sky,.flood img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--pos)}
+.open .sky,.flood img{-webkit-user-drag:none;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--pos)}
 .say{position:absolute;left:max(var(--side),calc((100vw - var(--wide))/2));top:46%;transform:translateY(-50%);width:min(41vw,660px)}
 .say h1{font-size:clamp(3rem,min(5.9vw,11svh),5.8rem);line-height:.99;letter-spacing:-.032em}
 .say p{font-size:clamp(1.05rem,1.35vw,1.24rem);line-height:1.55;margin:26px 0 30px;max-width:33em;text-shadow:0 0 12px #fff,0 0 4px #fff}
 .when{position:absolute;left:max(var(--side),calc((100vw - var(--wide))/2));bottom:30px;font-size:.92rem;max-width:32em;text-shadow:0 0 10px #fff,0 0 4px #fff}
 .when b,.fact b{font-weight:600}
-.flood{position:absolute;inset:0;clip-path:inset(0 0 0 var(--cut));cursor:ew-resize;touch-action:pan-y;user-select:none}
+.flood{position:absolute;inset:0;clip-path:inset(0 0 0 var(--cut));cursor:ew-resize;touch-action:pan-y;-webkit-user-select:none;user-select:none}
 .flood::after{content:"";position:absolute;inset:38% 0 0 0;background:linear-gradient(rgba(5,18,30,0),rgba(5,18,30,.78))}
 .fact{position:absolute;z-index:1;right:max(var(--side),calc((100vw - var(--wide))/2));bottom:30px;width:min(40vw,440px);color:#fff}
 .fact strong{display:block;font:500 clamp(3.2rem,6vw,5.8rem)/.95 var(--serif);letter-spacing:-.03em;margin-bottom:12px}
 .fact p+p{margin-top:12px;font-size:.92rem;color:#d9e4ec}
 .key{display:inline-block;width:11px;height:11px;border-radius:3px;background:#4c9cec;margin-right:7px}
-.grip{position:absolute;z-index:3;top:0;bottom:0;left:var(--cut);width:52px;margin-left:-26px;cursor:ew-resize;touch-action:pan-y;outline:0}
+.grip{position:absolute;z-index:3;top:0;bottom:0;left:var(--cut);width:52px;margin-left:-26px;cursor:ew-resize;touch-action:pan-y;-webkit-user-select:none;user-select:none;outline:0}
 .grip::before{content:"";position:absolute;left:25px;top:0;bottom:0;width:2px;background:#fff}
 .grip span{position:absolute;left:0;top:44%;width:52px;height:52px;border-radius:50%;background:#fff;box-shadow:0 6px 24px rgba(5,18,30,.32);display:grid;place-items:center}
 .grip svg{width:24px;height:24px}

@@ -29,7 +29,7 @@
 <main>
 <!-- ============================================================ opening -->
 <section class="open" id="open" aria-labelledby="h1">
-  <img class="sky" src="assets/img/morigaon_cloud.webp" srcset="assets/img/morigaon_cloud_small.webp 1100w, assets/img/morigaon_cloud.webp 2000w" sizes="(max-width:900px) 200vw, 100vw" alt="Monsoon cloud over Morigaon, Assam, on 14 July 2026, seen from space" fetchpriority="high">
+  <img class="sky" draggable="false" src="assets/img/morigaon_cloud.webp" srcset="assets/img/morigaon_cloud_small.webp 1100w, assets/img/morigaon_cloud.webp 2000w" sizes="(max-width:900px) 200vw, 100vw" alt="Monsoon cloud over Morigaon, Assam, on 14 July 2026, seen from space" fetchpriority="high">
   <div class="say">
     <h1 id="h1">The monsoon hides the flood. Radar doesn’t.</h1>
     <p>OpenSAR Explorer turns free satellite radar into maps of floods, landslides, earthquakes, sinking ground and forests. It works through cloud, day and night, for any place you pick.</p>
@@ -58,7 +58,7 @@
     <div class="plot" id="plot" tabindex="0" role="group" aria-label="Chart of water at Morigaon from June to November 2026. Use the left and right arrow keys to read each date.">
       <svg id="svg" role="img" aria-label="Flooded land rises from 26 square kilometres on 20 June to 243 on 26 July and falls to nothing by November"></svg>
       <div class="months" id="months"></div>
-      <img src="assets/img/season.webp" width="2006" height="501" loading="lazy" alt="46 vertical stripes, each a photograph of the same land on a different date: almost all white cloud from June to early September, then green and brown land">
+      <img src="assets/img/season.webp" draggable="false" width="2006" height="501" loading="lazy" alt="46 vertical stripes, each a photograph of the same land on a different date: almost all white cloud from June to early September, then green and brown land">
       <div class="hair" id="hair" hidden></div><div class="tip" id="tip" hidden></div>
     </div>
     <details class="more"><summary>The numbers behind this chart</summary><div class="scroll"><table id="numbers"></table></div>
@@ -177,8 +177,10 @@
   const move = v => { cut = Math.max(0, Math.min(100, v)); open.style.setProperty("--cut", cut + "%"); grip.setAttribute("aria-valuenow", Math.round(cut)); };
   grip.setAttribute("aria-valuenow", rest);
   if (!still) { open.classList.add("hold", "shut"); requestAnimationFrame(() => setTimeout(() => open.classList.remove("hold", "shut"), 500)); }
+  open.addEventListener("dragstart", e => e.preventDefault()); // or the browser drags the photograph itself
   for (const el of [grip, flood]) {
     let from = null;
+    el.addEventListener("mousedown", e => e.preventDefault()); // ... or starts to select text
     el.addEventListener("pointerdown", e => { if (e.button) return; from = [e.clientX, cut]; open.classList.add("hold"); el.setPointerCapture(e.pointerId); });
     el.addEventListener("pointermove", e => { if (from) move(from[1] + (e.clientX - from[0]) / open.clientWidth * 100); });
     for (const t of ["pointerup", "pointercancel"]) el.addEventListener(t, () => { from = null; });
