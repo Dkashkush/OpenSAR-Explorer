@@ -2,6 +2,7 @@
 """Forests & Biomass module: GCOV search/reader, reference data, biomass calibration, forest loss, end to end."""
 
 import json
+import re
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -225,15 +226,20 @@ def test_forest_results_page(tmp_path):
     assert "New clearing" in text
 
 
-def test_app_opens_on_home_with_both_modules():
+def test_app_opens_on_home_with_real_results_and_no_demo():
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=60)
     at.run()
     assert not at.exception
     html = " ".join(md.value for md in at.markdown)
-    assert 'class="hero"' in html and "Ground Motion" in html and "Forests &amp; Biomass" in html and "Disasters" in html
+    assert 'class="opening"' in html and "243 km²" in html  # a real flood, not a demo
+    assert all(f"<h3>{t}</h3>" in html for t in ("Disasters", "Ground Motion", "Forests &amp; Biomass"))
     assert "How it works" in html and "Terms of use" in html  # footer
+    root = Path(__file__).parents[1]
+    pictures = re.findall(r"url\((app/static/img/[^)]+)\)", html)
+    assert len(pictures) >= 6 and all((root / p.removeprefix("app/")).is_file() for p in pictures)
+    assert not any("demo" in p for p in pictures)
 
 
 def _forest_page():
@@ -247,8 +253,6 @@ def test_forest_page_steps():
 
     at = AppTest.from_function(_forest_page, default_timeout=60)
     at.run()
-    assert not at.exception
-    next(r for r in at.radio if "Analyse a real place" in r.options).set_value("Analyse a real place").run()
     assert not at.exception
     labels = [b.label for b in at.button]
     assert "▶ Run forest analysis" in labels and "Use these coordinates" in labels

@@ -13,11 +13,11 @@ toolbarMode = "viewer"   # hide developer menus from visitors
 [theme]
 base = "light"
 primaryColor = "#1f5f8b"
-backgroundColor = "#f6f8f7"
-secondaryBackgroundColor = "#eef2f1"
-textColor = "#17212b"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f1f5f8"
+textColor = "#10212e"
 linkColor = "#1f5f8b"
-borderColor = "#dfe5e8"
+borderColor = "#dde4ea"
 showWidgetBorder = true
 baseRadius = "0.6rem"
 buttonRadius = "0.6rem"
@@ -59,3 +59,8 @@ weight = 700
 family = "Plus Jakarta Sans"
 url = "app/static/fonts/plus-jakarta-sans-latin-800-normal.woff2"
 weight = 800
+
+[[theme.fontFaces]]
+family = "Newsreader"
+url = "app/static/fonts/newsreader-display-500.woff2"
+weight = 500

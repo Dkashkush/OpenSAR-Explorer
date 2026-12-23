@@ -24,7 +24,7 @@ statistics are switched off in the app's settings.
 
 ## Your choices
 
-You can use the demo without any token. You can delete or regenerate your Earthdata token at any time in your
+You can use the demos without any token. You can delete or regenerate your Earthdata token at any time in your
 Earthdata profile; doing so makes any token you typed here useless.
 
 ## Contact

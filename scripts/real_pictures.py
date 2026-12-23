@@ -3,7 +3,7 @@
 
 Reading NISAR needs the Earthdata token, which is kept only as a secret of the GitHub repository, so this runs
 there (Actions -> "Real pictures"). Each task repeats a run recorded in docs/real-data-results.md and writes small
-compressed arrays (.npz) instead of full products; scripts/render_pictures.py turns them into the pictures.
+compressed arrays (.npz) instead of full products; the pictures are drawn from them afterwards.
 
     python scripts/real_pictures.py flood-maps   --out packs      # Morigaon: water and flood maps, pass by pass
     python scripts/real_pictures.py flood-images --out packs      # Morigaon: radar images at 20 m, speckle-filtered

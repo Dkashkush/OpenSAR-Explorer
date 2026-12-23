@@ -9,7 +9,7 @@ from datetime import date, timedelta
 
 import streamlit as st
 
-from sarcompare.gui import (ICON, MAX_AOI_KM2, MODE_DEMO, MODE_REAL, ONLINE, choose_area, download_grid,
+from sarcompare.gui import (ICON, ONLINE, check_area, check_form, choose_area, demo_button, download_grid,
                             friendly_error, results_title, session_id, show_map, show_notes, step, token_step)
 
 STAGES = {"search": "Finding NISAR images", "load": "Reading the radar images",
@@ -47,19 +47,17 @@ def flood_settings():
                 min_ha=float(min_ha))
 
 
-def build_flood_config(mode, bbox, period, token, adv):
-    from sarcompare.disaster.demo import flood_demo_config
+def _out() -> str:
+    return f"outputs/{session_id()}" if ONLINE else "outputs"
+
+
+def build_flood_config(bbox, period, token, adv):
     from sarcompare.disaster.pipeline import FloodConfig
 
-    out = f"outputs/{session_id()}" if ONLINE else "outputs"
-    if mode == MODE_DEMO:
-        cfg = flood_demo_config(output_dir=out)
-    else:
-        cfg = FloodConfig(name="my_flood_area", aoi=list(bbox), start=period[0], end=period[1], output_dir=out,
-                          flight_direction=adv["direction"], max_dates=adv["dates"])
-        cfg.earthdata_token = token or None  # per session; never os.environ
-        cfg.resolution_m = adv["res"]
-    cfg.min_zone_ha = adv["min_ha"]
+    cfg = FloodConfig(name="my_flood_area", aoi=list(bbox), start=period[0], end=period[1], output_dir=_out(),
+                      flight_direction=adv["direction"], max_dates=adv["dates"])
+    cfg.earthdata_token = token or None  # per session; never os.environ
+    cfg.resolution_m, cfg.min_zone_ha = adv["res"], adv["min_ha"]
     return cfg
 
 
@@ -164,48 +162,25 @@ def show_flood_results(r):
 def page_flood():
     from sarcompare.disaster.webmap import FLOOD_PLACES
 
-    with st.container(border=True, key="step_d_mode"):
-        step(1, "What would you like to do?")
-        modes = [MODE_DEMO, MODE_REAL]
-        captions = ["No account needed. A made-up river floodplain, in the real NISAR format, shows how it works.",
-                    "Maps a real flood (free NASA account)."]
-        mode = st.radio("Disaster mode", modes, captions=captions, horizontal=True, label_visibility="collapsed",
-                        key="d_mode")
-        if mode == MODE_DEMO:
-            st.info("**Demo:** a made-up river in eastern India: the monsoon flood rises in mid-July, reaches two "
-                    "villages and the riverside forest, and is gone by the end of August. Just press **Run** below.")
-    bbox, period, token = None, (None, None), None
-    if mode == MODE_DEMO:
-        n_next = 2
-    else:
-        with st.container(border=True, key="step_d_area"):
-            bbox = choose_area(FLOOD_PLACES, ns="d_", step_no=2,
-                               hint="Pick an example floodplain, or search a place and draw a box over it. "
-                                    "100-1,500 km² works best.")
-        with st.container(border=True, key="step_d_period"):
-            period = choose_flood_period(3)
-        with st.container(border=True, key="step_d_token"):
-            token = token_step(4)
-        n_next = 5
+    demo_button("flood")
+    with st.container(border=True, key="step_d_area"):
+        bbox = choose_area(FLOOD_PLACES, ns="d_", hint="Pick an example floodplain, or search a place and draw a box "
+                                                       "over it. 100-1,500 km² works best.")
+    with st.container(border=True, key="step_d_period"):
+        period = choose_flood_period(2)
+    with st.container(border=True, key="step_d_token"):
+        token = token_step(3)
     adv = flood_settings()
     with st.container(border=True, key="step_d_run"):
-        step(n_next, "Run", "The demo takes under a minute; a real flood 3-8 minutes.")
+        step(4, "Run", "This usually takes 3-8 minutes.")
         if st.button("▶ Map floods", type="primary", key="d_run"):
-            problem = None
-            if mode == MODE_REAL and not bbox:
-                problem = "Please choose an area first (step 2)."
-            elif mode == MODE_REAL and ONLINE and not token:
-                problem = "Please paste your free NASA Earthdata token (step 4)."
-            elif mode == MODE_REAL and period[0] and period[1] and period[0] >= period[1]:
-                problem = "The start date must be before the end date."
+            problem = check_form(bbox, token, 3, period)
             if problem:
                 st.warning(problem)
             else:
                 try:
-                    cfg = build_flood_config(mode, bbox, period, token, adv)
-                    if ONLINE and mode == MODE_REAL and cfg.get_aoi().area_km2() > MAX_AOI_KM2:
-                        raise ValueError(f"The online version handles areas up to {MAX_AOI_KM2:,.0f} km². "
-                                         "Draw a smaller box, or run the app on your own computer.")
+                    cfg = build_flood_config(bbox, period, token, adv)
+                    check_area(cfg)
                 except ValueError as e:
                     st.warning(str(e))
                 else:
@@ -267,14 +242,6 @@ def _downloads(r, key: str):
     download_grid({k: v for k, v in r.outputs.items() if k != "report"}, key)
 
 
-def _check_real(mode, bbox, token):
-    if mode == MODE_REAL and not bbox:
-        return "Please choose an area first (step 2)."
-    if mode == MODE_REAL and ONLINE and not token:
-        return "Please paste your free NASA Earthdata token."
-    return None
-
-
 def _scar_table(zones):
     st.dataframe([{"Scar": z.id, "Label": z.label, "Area (ha)": round(z.area_ha, 1), "Latitude": round(z.lat, 4),
                    "Longitude": round(z.lon, 4), "Slope (°)": round(z.slope_deg), "Height (m)": round(z.elevation_m),
@@ -314,19 +281,14 @@ def choose_landslide_event(n: int):
                 after_days=max(30, (today - GCOV_START).days), after_pick="latest")
 
 
-def build_landslide_config(mode, bbox, when, token, adv):
-    from sarcompare.disaster.demo import landslide_demo_config
+def build_landslide_config(bbox, when, token, adv):
     from sarcompare.disaster.landslide import LandslideConfig
 
-    out = f"outputs/{session_id()}" if ONLINE else "outputs"
-    if mode == MODE_DEMO:
-        cfg = landslide_demo_config(output_dir=out)
-    else:
-        cfg = LandslideConfig(name="my_landslide_area", aoi=list(bbox), output_dir=out,
-                              flight_direction=adv["direction"], **when)
-        cfg.earthdata_token = token or None  # per session; never os.environ
-        cfg.resolution_m = adv["res"]
-        cfg.max_before = cfg.max_after = adv["n"]
+    cfg = LandslideConfig(name="my_landslide_area", aoi=list(bbox), output_dir=_out(),
+                          flight_direction=adv["direction"], **when)
+    cfg.earthdata_token = token or None  # per session; never os.environ
+    cfg.resolution_m = adv["res"]
+    cfg.max_before = cfg.max_after = adv["n"]
     cfg.min_slope_deg, cfg.drop_db, cfg.min_area_ha = adv["slope"], adv["drop"], adv["min_ha"]
     return cfg
 
@@ -384,40 +346,25 @@ def page_landslide():
     from sarcompare.disaster.landslide import LandslidePipeline
     from sarcompare.disaster.webmap import LANDSLIDE_PLACES
 
-    with st.container(border=True, key="step_l_mode"):
-        step(1, "What would you like to do?")
-        mode = st.radio("Landslide mode", [MODE_DEMO, MODE_REAL], horizontal=True, label_visibility="collapsed",
-                        captions=["No account needed. Made-up forested hills, in the real NISAR format.",
-                                  "Checks real slopes after heavy rain (free NASA account)."], key="l_mode")
-        if mode == MODE_DEMO:
-            st.info("**Demo:** forested hills in the Western Ghats style. After a cloudburst on 30 July three slopes "
-                    "fail, one as a 2 km debris flow. Before it, a patch of forest is cut and valley fields are "
-                    "harvested: changes the checks must not mistake for landslides. Just press **Run** below.")
-    bbox, when, token = None, {}, None
-    if mode == MODE_DEMO:
-        n_next = 2
-    else:
-        with st.container(border=True, key="step_l_area"):
-            bbox = choose_area(LANDSLIDE_PLACES, ns="l_", step_no=2,
-                               hint="Pick a hill area, or search a place and draw a box. 50-800 km² works best.")
-        with st.container(border=True, key="step_l_when"):
-            when = choose_landslide_event(3)
-        with st.container(border=True, key="step_l_token"):
-            token = token_step(4)
-        n_next = 5
+    demo_button("landslide")
+    with st.container(border=True, key="step_l_area"):
+        bbox = choose_area(LANDSLIDE_PLACES, ns="l_", hint="Pick a hill area, or search a place and draw a box. "
+                                                           "50-800 km² works best.")
+    with st.container(border=True, key="step_l_when"):
+        when = choose_landslide_event(2)
+    with st.container(border=True, key="step_l_token"):
+        token = token_step(3)
     adv = landslide_settings()
     with st.container(border=True, key="step_l_run"):
-        step(n_next, "Run", "The demo takes under a minute; a real area 3-8 minutes.")
+        step(4, "Run", "This usually takes 3-8 minutes.")
         if st.button("▶ Find landslides", type="primary", key="l_run"):
-            problem = _check_real(mode, bbox, token)
+            problem = check_form(bbox, token, 3)
             if problem:
                 st.warning(problem)
             else:
                 try:
-                    cfg = build_landslide_config(mode, bbox, when, token, adv)
-                    if ONLINE and mode == MODE_REAL and cfg.get_aoi().area_km2() > MAX_AOI_KM2:
-                        raise ValueError(f"The online version handles areas up to {MAX_AOI_KM2:,.0f} km². "
-                                         "Draw a smaller box, or run the app on your own computer.")
+                    cfg = build_landslide_config(bbox, when, token, adv)
+                    check_area(cfg)
                 except ValueError as e:
                     st.warning(str(e))
                 else:
@@ -468,15 +415,11 @@ def choose_quake(n: int):
     return QuakeEvent.from_dict({"time": day.isoformat(), "lat": lat, "lon": lon, "magnitude": mag})
 
 
-def build_quake_config(mode, ev, token, adv):
-    from sarcompare.disaster.demo import quake_demo_config
+def build_quake_config(ev, token, adv):
     from sarcompare.disaster.quake import QuakeConfig, area_around
 
-    out = f"outputs/{session_id()}" if ONLINE else "outputs"
-    if mode == MODE_DEMO:
-        return quake_demo_config(output_dir=out)
     cfg = QuakeConfig(event=ev, aoi=area_around(ev, max_half_km=adv["half_km"]), name="my_earthquake",
-                      output_dir=out, resolution_m=adv["res"])
+                      output_dir=_out(), resolution_m=adv["res"])
     cfg.earthdata_token = token or None  # per session; never os.environ
     return cfg
 
@@ -533,40 +476,27 @@ def show_quake_results(r):
 def page_quake():
     from sarcompare.disaster.quake import QuakePipeline
 
-    with st.container(border=True, key="step_q_mode"):
-        step(1, "What would you like to do?")
-        mode = st.radio("Earthquake mode", [MODE_DEMO, MODE_REAL], horizontal=True, label_visibility="collapsed",
-                        captions=["No account needed. A made-up M6.4 earthquake in made-up hills.",
-                                  "A real earthquake from the USGS catalogue (free NASA account)."], key="q_mode")
-        if mode == MODE_DEMO:
-            st.info("**Demo:** an M6.4 thrust earthquake on 30 July lifts the hills by up to 18 cm, part of one "
-                    "village collapses and three slopes fail. Just press **Run** below.")
-    ev, token = None, None
-    adv = {"res": 40.0, "half_km": 24.0 if ONLINE else 30.0}
-    if mode == MODE_DEMO:
-        n_next = 2
-    else:
-        with st.container(border=True, key="step_q_event"):
-            ev = choose_quake(2)
-        with st.container(border=True, key="step_q_token"):
-            token = token_step(3)
-        n_next = 4
-        with st.expander("⚙️ Advanced settings (most people can skip this)"):
-            c1, c2 = st.columns(2)
-            adv["res"] = float(c1.select_slider("Map cell size (m)", [40, 80], value=40, key="q_res"))
-            top = 24 if ONLINE else 40
-            adv["half_km"] = float(c2.slider("Largest distance from the epicentre (km)", 10, top, min(24, top),
-                                             key="q_half", help="The area is sized from the magnitude, up to this."))
+    demo_button("quake")
+    with st.container(border=True, key="step_q_event"):
+        ev = choose_quake(1)
+    with st.container(border=True, key="step_q_token"):
+        token = token_step(2)
+    with st.expander("⚙️ Advanced settings (most people can skip this)"):
+        c1, c2 = st.columns(2)
+        res = float(c1.select_slider("Map cell size (m)", [40, 80], value=40, key="q_res"))
+        top = 24 if ONLINE else 40
+        half = float(c2.slider("Largest distance from the epicentre (km)", 10, top, min(24, top), key="q_half",
+                               help="The area is sized from the magnitude, up to this."))
     with st.container(border=True, key="step_q_run"):
-        step(n_next, "Run", "The demo takes under a minute; a real earthquake 3-10 minutes.")
+        step(3, "Run", "This usually takes 3-10 minutes.")
         if st.button("▶ Analyse the earthquake", type="primary", key="q_run"):
-            if mode == MODE_REAL and ev is None:
-                st.warning("Please choose an earthquake first (step 2).")
-            elif mode == MODE_REAL and ONLINE and not token:
-                st.warning("Please paste your free NASA Earthdata token (step 3).")
+            if ev is None:
+                st.warning("Please choose an earthquake first (step 1).")
+            elif ONLINE and not token:
+                st.warning("Please paste your free NASA Earthdata token (step 2).")
             else:
                 try:
-                    cfg = build_quake_config(mode, ev, token, adv)
+                    cfg = build_quake_config(ev, token, {"res": res, "half_km": half})
                 except ValueError as e:
                     st.warning(str(e))
                 else:
@@ -579,6 +509,9 @@ def page_quake():
 
 # ====================================================================== the page
 def page_disaster():
+    if "d_hazard" not in st.session_state:  # a link can open one of the three: /disasters?hazard=landslide
+        asked = st.query_params.get("hazard", "flood").replace("earthquake", "quake")
+        st.session_state["d_hazard"] = next((name for name, key in HAZARDS.items() if key == asked), list(HAZARDS)[0])
     with st.container(border=True, key="step_d_hazard"):
         st.markdown("#### Which hazard?")
         hazard = st.radio("Hazard", list(HAZARDS), horizontal=True, label_visibility="collapsed", key="d_hazard",

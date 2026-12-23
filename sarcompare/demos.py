@@ -36,6 +36,7 @@ class Demo:
     module: str  # page colours
     icon: str
     story: str
+    picture: str  # what the colours of its picture mean (static/img/demo_<key>.webp)
     hidden: tuple[str, ...]
     config: Callable[[str], object]  # output folder -> run configuration
     check: Callable[[object], list[Check]]
@@ -158,7 +159,7 @@ def _flood_check(r) -> list[Check]:
     dry = max((f for h, f in zip(hidden, found) if h == 0), default=0.0)
     trees, seen = float(m["forest_strip"].sum() * km), float(r.stats.get("flooded_veg_max_km2") or 0)
     return [
-        Check("Monsoon flood at its largest", f"{max(hidden):.0f} km²", f"{found[k]:.0f} km² on {r.dates[k]:%d %B}",
+        Check("Monsoon flood at its largest", f"{max(hidden):.0f} km²", f"{found[k]:.0f} km² on {r.dates[k].day} {r.dates[k]:%B}",
               _near(found[k], max(hidden), 0.05 * max(hidden))),
         Check("Water standing under riverside trees", f"{trees:.0f} km²", f"{seen:.0f} km²",
               _near(seen, trees, 0.15 * trees)),
@@ -230,26 +231,34 @@ DEMOS: dict[str, Demo] = {d.key: d for d in (
     Demo("flood", "A river in flood", "Floods", "Disasters", "disaster", "🌊",
          "A meandering river crosses farmland with four villages. The monsoon flood rises in mid-July, reaches two "
          "of the villages and the riverside trees, and is gone by the end of August.",
+         "Bright blue is flooded land on 7 August, dark blue the river itself, green the water standing under trees.",
          ("A flood at its largest from 26 July to 7 August", "Water standing under the riverside trees",
           "Passes with no flood at all"), _flood_config, _flood_check),
     Demo("landslide", "Hills after a cloudburst", "Landslides", "Disasters", "disaster", "⛰️",
          "Forested hills above a farmed valley. After a cloudburst on 30 July three slopes fail. Three other changes "
          "look similar and must not be reported.",
+         "Red marks the slopes the app reported. The pale patches are the look-alikes.",
          ("One long debris flow and two smaller slides", "Forest felled before the rain",
           "Harvested fields, and a steep pasture that dries out"), _landslide_config, _landslide_check),
     Demo("quake", "A magnitude 6.4 earthquake", "Earthquakes", "Disasters", "disaster", "🌍",
          "The same hills, shaken by a thrust earthquake. The ground lifts on one side of the fault and drops on the "
          "other, part of a village collapses and three slopes fail.",
+         "Red moved toward the satellite, blue away from it, with a line every 2 cm. The dark spot is the collapsed "
+         "block.",
          ("Ground shifted by several centimetres", "A collapsed village block", "Three failed slopes"),
          _quake_config, _quake_check),
     Demo("motion", "A sinking city", "Ground motion", "Ground Motion", "motion", "🛰️",
          "A city sinks as its groundwater is pumped out, and a hillside creeps under thick forest. Two satellites "
          "watch: NISAR's long waves pass through leaves, Sentinel-1's short waves do not.",
+         "NISAR on the left, Sentinel-1 on the right. Red is sinking; grey is where the satellite sees no steady "
+         "signal.",
          ("A city sinking by up to 10 cm a year", "A slow landslide hidden under forest",
           "Everything else standing still"), _motion_config, _motion_check),
     Demo("forest", "A forest beside a mine", "Forests & biomass", "Forests & Biomass", "forest", "🌳",
          "A deciduous forest of varying density with a river, fields and an old mine cut. During the monsoon the "
          "mine is extended into the forest.",
+         "Darker green holds more wood. Red is the new clearing, orange a patch no global map shows, violet the old "
+         "mine.",
          ("New clearing for the mine, on a known date", "A patch cut early in 2026 that no global map shows",
           "The old cut, which the global map does show"), _forest_config, _forest_check),
 )}

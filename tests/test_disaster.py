@@ -157,7 +157,5 @@ def test_disaster_page_steps():
     at = AppTest.from_function(_disaster_page, default_timeout=60)
     at.run()
     assert not at.exception
-    next(r for r in at.radio if "Analyse a real place" in r.options).set_value("Analyse a real place").run()
-    assert not at.exception
     assert any("Morigaon" in o for sb in at.selectbox for o in sb.options)
     assert "▶ Map floods" in [b.label for b in at.button]

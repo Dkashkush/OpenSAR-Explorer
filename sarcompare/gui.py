@@ -47,8 +47,6 @@ ONLINE = _setting("SARCOMPARE_ONLINE", "") == "1"
 MAX_AOI_KM2 = float(_setting("SARCOMPARE_MAX_AOI_KM2", "2500"))
 MAX_PAIRS_ONLINE = int(_setting("SARCOMPARE_MAX_PAIRS", "8"))
 
-MODE_DEMO, MODE_REAL, MODE_LOCAL = "Try the demo", "Analyse a real place", "Use files I already have"
-
 
 
 # ----------------------------------------------------------------------------------------------- helpers
@@ -81,32 +79,35 @@ def save_upload(f) -> str:
     return str(path)
 
 
-MODULES = {
-    "Ground Motion": ("motion", "🛰️", "Module 1 · Ground Motion", "Is the ground sinking or rising?",
+MODULES = {  # page: (colours and photograph, title, text)
+    "Ground Motion": ("motion", "Is the ground sinking or rising?",
                       "Two radar satellites, NISAR and Sentinel-1, measure millimetres of ground motion. See them "
-                      "side by side, checked against GNSS stations and published studies, in plain language."),
-    "Forests & Biomass": ("forest", "🌳", "Module 2 · Forests & Biomass", "How much wood, and where is it lost?",
-                          "NISAR's L-band radar sees into the canopy: map forest biomass and find where forest is "
+                      "side by side, checked against GNSS stations and published studies."),
+    "Forests & Biomass": ("forest", "How much wood, and where is it lost?",
+                          "NISAR's long radar waves reach into the canopy: map forest biomass and find where forest is "
                           "being cleared, checked against ESA and Global Forest Change maps."),
-    "Disasters": ("disaster", "🌊", "Module 3 · Disasters", "Floods, landslides and earthquakes",
-                  "Radar sees through monsoon clouds and at night: land under water and who lives there, fresh "
-                  "landslide scars on the slopes, and how far the ground moved in an earthquake."),
-    "Learn": ("neutral", "📘", "Learn", "How satellite radar works",
+    "Disasters": ("disaster", "Floods, landslides and earthquakes",
+                  "Radar sees through monsoon cloud and at night: land under water and who lives there, slopes that "
+                  "gave way, and how far the ground moved in an earthquake."),
+    "Demos": ("neutral", "Made-up places, known answers",
+              "No place on this page is real. Each one was invented, with something hidden in it, so you can see what "
+              "the app finds and what it misses. No account needed."),
+    "Learn": ("neutral", "How satellite radar works",
               "InSAR, backscatter, biomass and how to read every map in this app, in a few minutes."),
-    "Help & FAQ": ("neutral", "💬", "Help & FAQ", "Answers and first steps",
+    "Help & FAQ": ("neutral", "Answers and first steps",
                    "What to do when no data is found, accounts and tokens, run times, credits and responsible use."),
 }
 
 
 def header(page: str = "Ground Motion"):
-    """Module banner and page colours (the Home page draws its own hero)."""
+    """Module banner and page colours (the Home page draws its own opening)."""
     from sarcompare.ui_style import accent_css, banner
 
     if page not in MODULES:
         st.markdown(accent_css("neutral"), unsafe_allow_html=True)
         return
-    module, icon, kicker, title, text = MODULES[page]
-    st.markdown(accent_css(module) + banner(icon, kicker, title, text), unsafe_allow_html=True)
+    module, title, text = MODULES[page]
+    st.markdown(accent_css(module) + banner(module, title, text), unsafe_allow_html=True)
 
 
 def footer():
@@ -134,7 +135,17 @@ def footer():
 # ----------------------------------------------------------------------------------------------- Explore page
 
 
-def choose_area(examples: dict | None = None, ns: str = "", step_no: int = 2,
+def demo_button(demo: str):
+    """A quiet way to the Demos page. The tool pages themselves work on real places only."""
+    if "Demos" not in PAGES:  # a page shown on its own, without the menu
+        return
+    if st.button("First time here? See it work on a made-up place", type="tertiary", icon=":material/science:",
+                 key=f"to_demo_{demo}"):
+        st.session_state["demo_pick"] = demo
+        st.switch_page(PAGES["Demos"])
+
+
+def choose_area(examples: dict | None = None, ns: str = "", step_no: int = 1,
                 hint: str = "Search for any place, then draw a box around the area you want on the map."):
     """Step ``step_no``: map + example places + typed coordinates. Returns (W, S, E, N) or None.
 
@@ -219,8 +230,8 @@ def choose_area(examples: dict | None = None, ns: str = "", step_no: int = 2,
     return st.session_state.get(ns + "bbox")
 
 
-def choose_period():
-    step(3, "When?", "Longer periods give more reliable results. NISAR data start in late 2025.")
+def choose_period(n: int):
+    step(n, "When?", "Longer periods give more reliable results. NISAR data start in late 2025.")
     today = date.today()
     choice = st.radio("Time period", ["Last 6 months", "Last 12 months", "Since NISAR launch (July 2025)",
                                       "Custom dates"], index=2, horizontal=True, label_visibility="collapsed")
@@ -345,6 +356,23 @@ def token_step(n: int):
     return token
 
 
+def check_form(bbox, token, token_at: int, period=None) -> str | None:
+    """What is still missing before a run, in plain words, or None. ``token_at``: the step that asks for the token."""
+    if not bbox:
+        return "Please choose an area first (step 1)."
+    if ONLINE and not token:
+        return f"Please paste your free NASA Earthdata token (step {token_at})."
+    if period and period[0] >= period[1]:
+        return "The start date must be before the end date."
+    return None
+
+
+def check_area(cfg):
+    if ONLINE and cfg.get_aoi().area_km2() > MAX_AOI_KM2:
+        raise ValueError(f"The online version handles areas up to {MAX_AOI_KM2:,.0f} km². Draw a smaller box, or run "
+                         "the app on your own computer.")
+
+
 def advanced_settings():
     with st.expander("⚙️ Advanced settings (most people can skip this)"):
         c1, c2, c3 = st.columns(3)
@@ -374,23 +402,17 @@ def advanced_settings():
                 res=res, vertical=vertical, iono=iono, ref=ref, both_dirs=both_dirs)
 
 
-def build_config(mode, bbox, period, checks, token, adv, local_dirs) -> Config:
-    from sarcompare.demo import demo_config
-
+def build_config(bbox, period, checks, token, adv, local_dirs=None) -> Config:
+    """The run's settings. ``local_dirs`` = (NISAR folder, Sentinel-1 folder) to use files already downloaded."""
     gnss, gnss_csv, pub, egms_key, lit = checks
-    if mode == MODE_DEMO:
-        cfg = demo_config()
-        if not gnss:
-            cfg.gnss = None
-    else:
-        kw = dict(name="my_area", aoi=list(bbox), start=period[0], end=period[1], s1_source=adv["s1"],
-                  nisar_flight_direction=adv["direction"], s1_flight_direction=adv["direction"])
-        if mode == MODE_LOCAL:
-            kw.update(nisar_source="LOCAL", nisar_dir=local_dirs[0], s1_source="LOCAL", s1_dir=local_dirs[1])
-        cfg = Config(**kw)
-        cfg.gnss = "NGL" if gnss else None
-        cfg.earthdata_token = token or None  # per session; never os.environ (shared by all users of a server)
-        cfg.egms_token = egms_key  # likewise per session
+    kw = dict(name="my_area", aoi=list(bbox), start=period[0], end=period[1], s1_source=adv["s1"],
+              nisar_flight_direction=adv["direction"], s1_flight_direction=adv["direction"])
+    if local_dirs:
+        kw.update(nisar_source="LOCAL", nisar_dir=local_dirs[0], s1_source="LOCAL", s1_dir=local_dirs[1])
+    cfg = Config(**kw)
+    cfg.gnss = "NGL" if gnss else None
+    cfg.earthdata_token = token or None  # per session; never os.environ (shared by all users of a server)
+    cfg.egms_token = egms_key  # likewise per session
     if gnss and gnss_csv is not None:
         cfg.gnss = save_upload(gnss_csv)
     if pub:
@@ -677,65 +699,41 @@ def show_results(res):
 
 
 def page_explore():
-    with st.container(border=True, key="step_gm_mode"):
-        step(1, "What would you like to do?")
-        modes = [MODE_DEMO, MODE_REAL] + ([] if ONLINE else [MODE_LOCAL])
-        captions = ["No account needed. Uses made-up data to show how everything works.",
-                    "Downloads real NISAR and Sentinel-1 data for any place (free NASA account).",
-                    "Analyse NISAR and Sentinel-1 files you already downloaded."][:len(modes)]
-        mode = st.radio("Mode", modes, captions=captions, horizontal=True, label_visibility="collapsed")
-        if mode == MODE_DEMO:
-            st.info("**Demo:** a made-up 30 × 28 km scene with a sinking city and a landslide under forest, written "
-                    "in the real NISAR and Sentinel-1 file formats. Just press **Run analysis** below.")
-
-    bbox, period, token, local_dirs = None, (None, None), None, (None, None)
-    if mode == MODE_DEMO:
-        with st.container(border=True, key="step_gm_checks"):
-            checks = choose_checks(2)
-        n_next = 3
-    else:
-        with st.container(border=True, key="step_gm_area"):
-            bbox = choose_area()
-        with st.container(border=True, key="step_gm_period"):
-            period = choose_period()
-        with st.container(border=True, key="step_gm_checks"):
-            checks = choose_checks(4)
-        with st.container(border=True, key="step_gm_access"):
-            if mode == MODE_REAL:
-                token = token_step(5)
-            else:
-                step(5, "Where are your files?")
-                c1, c2 = st.columns(2)
-                local_dirs = (c1.text_input("Folder with NISAR GUNW .h5 files", "data/NISAR"),
-                              c2.text_input("Folder with Sentinel-1 files (ARIA .nc, OPERA .nc, HyP3 .zip)",
-                                            "data/Sentinel-1"))
-        n_next = 6
+    demo_button("motion")
+    with st.container(border=True, key="step_gm_area"):
+        bbox = choose_area()
+    with st.container(border=True, key="step_gm_period"):
+        period = choose_period(2)
+    with st.container(border=True, key="step_gm_checks"):
+        checks = choose_checks(3)
+    token, local_dirs = None, None
+    with st.container(border=True, key="step_gm_access"):
+        if not ONLINE and st.session_state.get("gm_local"):
+            step(4, "Where are your files?")
+            c1, c2 = st.columns(2)
+            local_dirs = (c1.text_input("Folder with NISAR GUNW .h5 files", "data/NISAR"),
+                          c2.text_input("Folder with Sentinel-1 files (ARIA .nc, OPERA .nc, HyP3 .zip)",
+                                        "data/Sentinel-1"))
+        else:
+            token = token_step(4)
+        if not ONLINE:
+            st.toggle("Use satellite files I already downloaded", key="gm_local")
     adv = advanced_settings()
 
-    run_card = st.container(border=True, key="step_gm_run")
-    with run_card:
-        step(n_next, "Run", "A demo takes under a minute; real data a few minutes.")
+    with st.container(border=True, key="step_gm_run"):
+        step(5, "Run", "This usually takes a few minutes; the first run of an area takes longest.")
         b1, b2, _ = st.columns([1, 1, 2])
         run = b1.button("▶ Run analysis", type="primary", width="stretch")
-        check = b2.button("Check available data", width="stretch", disabled=mode != MODE_REAL,
+        check = b2.button("Check available data", width="stretch", disabled=local_dirs is not None,
                           help="Search only, without downloading, to see what exists for your area and dates.")
-    with run_card:
         if run or check:
-            problem = None
-            if mode != MODE_DEMO and not bbox:
-                problem = "Please choose an area first (step 2)."
-            elif mode == MODE_REAL and ONLINE and not token:
-                problem = "Please paste your free NASA Earthdata token (step 5)."
-            elif mode != MODE_DEMO and period[0] and period[1] and period[0] >= period[1]:
-                problem = "The start date must be before the end date."
+            problem = check_form(bbox, token, 4, period)
             if problem:
                 st.warning(problem)
             else:
                 try:
-                    cfg = build_config(mode, bbox, period, checks, token, adv, local_dirs)
-                    if ONLINE and mode != MODE_DEMO and cfg.get_aoi().area_km2() > MAX_AOI_KM2:
-                        raise ValueError(f"The online version handles areas up to {MAX_AOI_KM2:,.0f} km². "
-                                         "Draw a smaller box, or run the app on your own computer.")
+                    cfg = build_config(bbox, period, checks, token, adv, local_dirs)
+                    check_area(cfg)
                 except ValueError as e:
                     st.warning(str(e))
                 else:
@@ -873,12 +871,12 @@ def page_learn():
 def page_help():
     from sarcompare.ui_style import how
 
-    st.markdown('<div class="eyebrow-dark">Getting started in 1 minute</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section"><h2>Getting started in one minute</h2></div>', unsafe_allow_html=True)
     st.markdown(how([
-        ("Try a demo", "Open any module (Ground Motion, Forests & Biomass, Disasters), keep 'Try the demo' and "
-                       "press Run. No account needed."),
-        ("Pick a real place", "Choose 'Analyse a real place', pick an example or draw a box on the map, and paste "
-                              "your free NASA Earthdata token."),
+        ("See a demo", "Open Demos at the top, pick one and press Run. The places are made up, so you can compare "
+                       "what was hidden with what the app found. No account needed."),
+        ("Pick a real place", "Open Ground Motion, Forests & Biomass or Disasters, choose an example or draw a box on "
+                              "the map, and paste your free NASA Earthdata token."),
         ("Read the results", "Start with 'In short', then explore the map and the tabs; download the report to "
                              "keep it."),
     ]), unsafe_allow_html=True)
@@ -910,7 +908,7 @@ def page_help():
             "It is used only for your downloads in your own session and is never written to disk or shown to "
             "other visitors. You can delete a token any time in your Earthdata profile."),
         "How long does it take?": (
-            "The demo takes under a minute. Real data depend on your area and internet speed: each NISAR file is "
+            "A demo takes under a minute. Real data depend on your area and internet speed: each NISAR file is "
             "hundreds of MB, so a first run can take 10–30 minutes. Re-runs reuse downloaded files."),
         "The two satellites disagree. Which is right?": (
             "Often both are partly right. They measure along different viewing directions and on slightly "
@@ -984,7 +982,7 @@ def page_help():
     }
     placed = {q for qs in groups.values() for q in qs}
     groups["🚀 Getting started & accounts"] += [q for q in faq if q not in placed]
-    st.markdown('<div class="eyebrow-dark">Frequently asked questions</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section"><h2>Frequently asked questions</h2></div>', unsafe_allow_html=True)
     cols = st.columns(2, gap="large")
     for i, (group, questions) in enumerate(groups.items()):
         with cols[i % 2], st.container(border=True, key=f"card_faq_{i}"):
@@ -999,6 +997,7 @@ PAGES: dict = {}  # page title -> st.Page, filled by main() so pages can link to
 
 
 def main():
+    from sarcompare.gui_demos import page_demos
     from sarcompare.gui_disaster import page_disaster
     from sarcompare.gui_forest import page_forest
     from sarcompare.gui_home import page_home
@@ -1006,11 +1005,12 @@ def main():
     st.set_page_config(page_title="OpenSAR Explorer", page_icon="🛰️", layout="wide")
     st.markdown(CSS, unsafe_allow_html=True)
     pages = [st.Page(page_home, title="Home", icon=":material/home:", default=True),
-             st.Page(page_explore, title="Ground Motion", icon=":material/terrain:"),
-             st.Page(page_forest, title="Forests & Biomass", icon=":material/forest:"),
-             st.Page(page_disaster, title="Disasters", icon=":material/flood:"),
-             st.Page(page_learn, title="Learn", icon=":material/school:"),
-             st.Page(page_help, title="Help & FAQ", icon=":material/help:")]
+             st.Page(page_disaster, title="Disasters", icon=":material/flood:", url_path="disasters"),
+             st.Page(page_explore, title="Ground Motion", icon=":material/terrain:", url_path="ground-motion"),
+             st.Page(page_forest, title="Forests & Biomass", icon=":material/forest:", url_path="forests"),
+             st.Page(page_demos, title="Demos", icon=":material/science:", url_path="demos"),
+             st.Page(page_learn, title="Learn", icon=":material/school:", url_path="learn"),
+             st.Page(page_help, title="Help & FAQ", icon=":material/help:", url_path="help")]
     PAGES.clear()
     PAGES.update({pg.title: pg for pg in pages})
     nav = st.navigation(pages, position="top")

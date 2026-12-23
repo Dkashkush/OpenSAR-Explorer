@@ -1,8 +1,9 @@
 # Copyright (c) 2026 Deepa Kumari. All rights reserved. See LICENSE.
 """Look of the web app: one stylesheet and the small HTML pieces (hero, module banners, chips, footer) shared by
-all pages. Colours: deep ocean blue for Ground Motion, forest green for Forests & Biomass, on a soft off-white page
-with white cards. Fonts (Inter for text, Plus Jakarta Sans for headings) are served by the app itself
-(static/fonts, SIL Open Font License), so visitors' browsers do not contact a font service."""
+all pages. The look follows the project website: a white page, large titles in Newsreader, and the colours left to real
+photographs (static/img). Each module keeps an accent: ocean blue for Ground Motion, forest green for Forests & Biomass,
+burnt orange for Disasters. Fonts are served by the app itself (static/fonts, SIL Open Font License), so visitors'
+browsers do not contact a font service."""
 
 from __future__ import annotations
 
@@ -18,55 +19,72 @@ ACCENTS = {
 CSS = """
 <style>
 :root{--accent:#1f5f8b;--accent-deep:#0b2e4f;--accent-soft:#e8f1f8;--accent-ink:#123b5c;
-  --ink:#17212b;--ink2:#4a5561;--muted:#6b7682;--line:#e1e6ea;--card:#ffffff;--page:#f6f8f7;
+  --ink:#10212e;--ink2:#46586a;--muted:#5d6f80;--line:#dde4ea;--card:#ffffff;--page:#ffffff;
+  --display:Newsreader,Georgia,serif;
   --shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.04)}
 [data-testid="stMainBlockContainer"]{max-width:1220px;padding-top:4.2rem;padding-bottom:1rem}
-[data-testid="stHeader"]{background:rgba(246,248,247,.85);backdrop-filter:blur(6px)}
+[data-testid="stHeader"]{background:rgba(255,255,255,.92);backdrop-filter:blur(6px)}
 h1,h2,h3,h4{letter-spacing:-.01em;color:var(--ink)}
 
-/* ---------- hero (Home) */
-.hero{position:relative;overflow:hidden;border-radius:20px;padding:44px 44px 38px;margin:4px 0 26px;color:#fff;
-  background:radial-gradient(circle at 88% 18%,rgba(255,255,255,.10) 0 2px,transparent 3px),
-  radial-gradient(circle at 86% 30%,transparent 0 70px,rgba(255,255,255,.08) 71px 72px,transparent 73px 120px,
-  rgba(255,255,255,.07) 121px 122px,transparent 123px 175px,rgba(255,255,255,.06) 176px 177px,transparent 178px),
-  linear-gradient(120deg,#0b2e4f 0%,#1f5f8b 55%,#2a7a4f 100%)}
-.hero .eyebrow{display:inline-block;font-size:.8rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
-  color:#cfe3f3;margin-bottom:10px}
-.hero h1{color:#fff;font-size:2.6rem;line-height:1.1;margin:0 0 12px;padding:0;font-weight:800}
-.hero p.lead{font-size:1.12rem;line-height:1.55;color:#e4eef6;max-width:720px;margin:0 0 18px}
-.hero .by{font-size:.95rem;color:#cfe3f3;margin:0}
-.hero .by strong{color:#fff}
-.hero .pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
-.hero .pill{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:999px;
-  padding:4px 12px;font-size:.85rem;font-weight:500}
+/* ---------- Home: the monsoon cloud, and the flood beside it (one real photograph each) */
+.st-key-home_hero{position:relative;overflow:hidden;border-radius:20px;min-height:600px;justify-content:center;gap:0;
+  padding:52px 56px 96px;margin:4px 0 34px;background:#fff url(app/static/img/home.webp) 50% 50%/cover}
+.st-key-home_hero h1{font:500 4.15rem/1 var(--display);letter-spacing:-.032em;padding:0;margin:0;max-width:7.4em}
+.st-key-home_hero .lead{font-size:1.1rem;line-height:1.55;color:var(--ink);margin:22px 0 0;max-width:min(26em,44%);
+  text-shadow:0 0 12px #fff,0 0 4px #fff}
+.st-key-home_hero *{position:static}
+.st-key-home_hero::before{content:"";position:absolute;left:50%;right:0;bottom:0;height:72%;
+  background:linear-gradient(rgba(5,18,30,0),rgba(5,18,30,.82))}
+.st-key-home_hero .by{position:absolute;left:56px;bottom:32px;font-size:.92rem;margin:0;text-shadow:0 0 10px #fff,0 0 4px #fff}
+.st-key-home_hero .fact{position:absolute;left:calc(50% + 44px);right:44px;bottom:34px;color:#fff}
+.st-key-home_hero .fact strong{display:block;font:500 4.2rem/.95 var(--display);letter-spacing:-.03em;margin-bottom:10px}
+.st-key-home_hero .fact b{font-weight:600;font-size:1rem}
+.st-key-home_hero .fact p{margin:6px 0 0;font-size:.86rem;line-height:1.5;color:#e3ecf2}
+.st-key-home_buttons{margin-top:44px}
+.st-key-home_buttons a > :has([data-testid="stIconMaterial"]),.st-key-home_buttons [data-testid="stIconMaterial"]{display:none}
+.st-key-home_buttons [data-testid="stPageLink-NavLink"]{border-radius:99px;padding:11px 26px;background:#cf4419}
+.st-key-home_buttons [data-testid="stPageLink-NavLink"]:hover{background:#b23812}
+.st-key-home_buttons > div:nth-child(2) [data-testid="stPageLink-NavLink"]{background:rgba(255,255,255,.78);
+  box-shadow:inset 0 0 0 1.5px var(--ink)}
+.st-key-home_buttons > div:nth-child(2) [data-testid="stPageLink-NavLink"] p{color:var(--ink)!important}
+.st-key-home_buttons > div:nth-child(2) [data-testid="stPageLink-NavLink"]:hover{background:#fff}
 
-/* ---------- module banner (module pages) */
-.banner{position:relative;overflow:hidden;display:flex;gap:18px;align-items:center;border-radius:16px;
-  padding:22px 26px;margin:2px 0 18px;color:#fff;
-  background:radial-gradient(circle at 92% 50%,transparent 0 46px,rgba(255,255,255,.08) 47px 48px,transparent 49px 86px,
-  rgba(255,255,255,.07) 87px 88px,transparent 89px),linear-gradient(110deg,var(--accent-deep),var(--accent))}
-.banner .icon{flex:none;width:54px;height:54px;border-radius:14px;background:rgba(255,255,255,.16);
-  border:1px solid rgba(255,255,255,.3);display:flex;align-items:center;justify-content:center;font-size:1.7rem}
-.banner .kicker{font-size:.78rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.75)}
-.banner h1{color:#fff;font-size:1.65rem;line-height:1.2;margin:2px 0 4px;padding:0;font-weight:800}
-.banner p{margin:0;color:rgba(255,255,255,.88);font-size:.98rem;line-height:1.45;max-width:820px}
+/* ... three ways in, each with a real place and a real number */
+.shot{position:relative;overflow:hidden;aspect-ratio:4/3;border-radius:14px;background-size:cover;background-position:50% 50%}
+.shot::after{content:"";position:absolute;inset:40% 0 0 0;background:linear-gradient(rgba(5,18,30,0),rgba(5,18,30,.78))}
+.shot strong{position:absolute;z-index:1;left:20px;right:14px;bottom:16px;color:#fff;
+  font:500 2.7rem/1 var(--display);letter-spacing:-.025em}
+.way h3{font:500 1.75rem/1.1 var(--display);letter-spacing:-.015em;padding:0;margin:18px 0 8px}
+.way p{margin:0 0 6px;color:var(--ink2);line-height:1.55}
+.way p.where{color:var(--ink);font-weight:500}
+[class*="st-key-home_card_"]{height:100%}
+[class*="st-key-home_card_"] [data-testid="stPageLink-NavLink"]{background:none;padding:2px 0}
+[class*="st-key-home_card_"] [data-testid="stPageLink-NavLink"] p,
+[class*="st-key-home_card_"] [data-testid="stPageLink-NavLink"] span{color:var(--ink)!important}
+[class*="st-key-home_card_"] [data-testid="stPageLink-NavLink"]:hover p{text-decoration:underline;text-underline-offset:4px}
+
+/* ---------- banner of the other pages: a real photograph, dark enough to read on */
+.banner{position:relative;overflow:hidden;border-radius:18px;padding:36px 38px 34px;margin:2px 0 20px;color:#fff;
+  background:linear-gradient(90deg,rgba(5,18,30,.86) 0,rgba(5,18,30,.6) 52%,rgba(5,18,30,.06) 100%),
+  var(--photo,none) 50% 45%/cover,#13324b}
+.banner h1{color:#fff;font:500 2.7rem/1.05 var(--display);letter-spacing:-.022em;margin:0 0 10px;padding:0}
+.banner p{margin:0;color:rgba(255,255,255,.92);font-size:1.02rem;line-height:1.5;max-width:640px}
+
+/* ---------- demos: hidden against found */
+.st-key-card_demo h3{font:500 2.1rem/1.1 var(--display);letter-spacing:-.02em}
+.tbl{overflow-x:auto}
+table.checks{border-collapse:collapse;width:100%;font-size:.95rem}
+table.checks th,table.checks td{text-align:left;padding:10px 16px 10px 0;border:0;border-bottom:1px solid var(--line);
+  vertical-align:top}
+table.checks th{font-weight:600;color:var(--ink2)}
+table.checks .yes{color:#1c7a45;font-weight:600;white-space:nowrap}
+table.checks .no{color:#b23812;font-weight:600;white-space:nowrap}
 
 /* ---------- cards: every keyed container whose key starts with card_ or step_ */
 [class*="st-key-card_"],[class*="st-key-step_"],[class*="st-key-panel_"]{background:var(--card);border-color:var(--line)!important;
   border-radius:16px!important;box-shadow:var(--shadow)}
 [class*="st-key-step_"]{padding:6px 8px 8px}
 [class*="st-key-card_"] img,[class*="st-key-panel_"] img{border-radius:10px}
-.card-title{display:flex;align-items:center;gap:10px;font-family:"Plus Jakarta Sans",Inter,sans-serif;font-weight:700;
-  font-size:1.25rem;color:var(--ink);margin:4px 0 6px}
-.card-title .dot{width:34px;height:34px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;
-  font-size:1.1rem}
-.card-text{color:var(--ink2);font-size:.97rem;line-height:1.55;margin:0 0 10px}
-ul.ticks{list-style:none;padding:0;margin:0 0 12px}
-ul.ticks li{position:relative;padding:4px 0 4px 26px;color:var(--ink2);font-size:.95rem;line-height:1.45}
-ul.ticks li:before{content:"";position:absolute;left:2px;top:9px;width:14px;height:14px;border-radius:50%;
-  background:var(--tick,#1f5f8b);opacity:.16}
-ul.ticks li:after{content:"";position:absolute;left:7px;top:12px;width:4px;height:7px;border:solid var(--tick,#1f5f8b);
-  border-width:0 2px 2px 0;transform:rotate(45deg)}
 
 /* ---------- step headers */
 .step{display:flex;align-items:center;gap:12px;font-family:"Plus Jakarta Sans",Inter,sans-serif;font-size:1.16rem;
@@ -77,10 +95,8 @@ ul.ticks li:after{content:"";position:absolute;left:7px;top:12px;width:4px;heigh
 
 /* ---------- section titles */
 .section{display:flex;align-items:baseline;gap:12px;margin:30px 0 12px}
-.section h2{font-size:1.45rem;margin:0;padding:0;font-weight:800}
+.section h2{font:500 2.1rem/1.1 var(--display);letter-spacing:-.02em;margin:0;padding:0}
 .section .sub{color:var(--muted);font-size:.95rem}
-.eyebrow-dark{font-size:.78rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);
-  margin:28px 0 4px}
 
 /* ---------- how-it-works tiles */
 .how{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:6px 0 4px}
@@ -121,32 +137,28 @@ ul.ticks li:after{content:"";position:absolute;left:7px;top:12px;width:4px;heigh
   border-left:5px solid var(--accent)!important;border-radius:14px!important}
 .st-key-in_short h4{margin-top:0}
 
-.st-key-card_home_disaster [data-testid="stPageLink-NavLink"]{background:#c2410c}
-.st-key-card_home_disaster [data-testid="stPageLink-NavLink"]:hover{background:#7c2d12}
-.st-key-card_home_forest [data-testid="stPageLink-NavLink"]{background:#2a7a4f}
-.st-key-card_home_forest [data-testid="stPageLink-NavLink"]:hover{background:#0f3d28}
-[class*="st-key-card_home_"]{padding:6px 6px 10px}
-[data-testid="stHorizontalBlock"]:has(.st-key-card_home_motion){align-items:stretch}
-[data-testid="stHorizontalBlock"]:has(.st-key-card_home_motion) [data-testid="stColumn"] > div,
-[data-testid="stHorizontalBlock"]:has(.st-key-card_home_motion) [data-testid="stColumn"] > div > div{height:100%}
-[class*="st-key-card_home_"]{height:100%}
-[class*="st-key-card_home_"] [data-testid="stElementContainer"]:has([data-testid="stPageLink"]){margin-top:auto}
-[class*="st-key-card_home_"] img{aspect-ratio:2.6/1;object-fit:cover;object-position:center top;
-  border:1px solid var(--line)}
-
 .st-key-downloads [data-testid="stDownloadButton"] button{width:100%;justify-content:flex-start}
 
 /* ---------- phones */
 @media(max-width:640px){
-  .hero{padding:28px 22px 26px;border-radius:16px}
-  .hero h1{font-size:2rem}
-  .hero p.lead{font-size:1rem}
-  .banner{padding:18px 18px}
-  .banner .icon{display:none}
-  .banner h1{font-size:1.35rem}
+  .banner{padding:24px 22px}
+  .banner h1{font-size:2rem}
   .section{flex-wrap:wrap;gap:2px 12px}
   .hint{margin-left:0}
   [data-testid="stMainBlockContainer"]{padding-top:3.6rem}
+}
+
+@media(max-width:1000px){
+  .st-key-home_hero{min-height:0;padding:34px 22px 0;background-image:url(app/static/img/home_cloud.webp)}
+  .st-key-home_hero::before{display:none}
+  .st-key-home_hero h1{font-size:min(3.6rem,11.6vw);max-width:none}
+  .st-key-home_hero .lead{max-width:34em}
+  .st-key-home_buttons{margin-top:38px}
+  .st-key-home_hero .by,.st-key-home_hero .fact{position:static}
+  .st-key-home_hero .by{margin-top:14px}
+  .st-key-home_hero .fact{margin:30px -22px 0;padding:150px 22px 22px;
+    background:linear-gradient(rgba(5,18,30,0) 25%,rgba(5,18,30,.82)),url(app/static/img/home_flood.webp) 50% 50%/cover}
+  .st-key-home_hero .fact strong{font-size:3.4rem}
 }
 
 /* ---------- footer */
@@ -168,33 +180,35 @@ def accent_css(module: str) -> str:
     """Page colours for one module (the CSS variables above), injected by that page only."""
     a = ACCENTS.get(module, ACCENTS["neutral"])
     return (f"<style>:root{{--accent:{a['accent']};--accent-deep:{a['deep']};--accent-soft:{a['soft']};"
-            f"--accent-ink:{a['ink']}}}ul.ticks{{--tick:{a['accent']}}}</style>")
+            f"--accent-ink:{a['ink']}}}</style>")
 
 
-def hero(title: str, lead: str, author: str, pills: list[str]) -> str:
+PHOTOS = {"motion": "plate_ground_motion", "forest": "plate_forests", "disaster": "plate_floods"}
+
+
+def opening(title: str, lead: str, author: str) -> str:
+    """Home's opening text, over the cloud."""
     e = html.escape
-    chips = "".join(f'<span class="pill">{e(p)}</span>' for p in pills)
-    return (f'<div class="hero"><div class="eyebrow">Satellite radar, explained in plain language</div>'
-            f"<h1>{e(title)}</h1><p class=\"lead\">{e(lead)}</p>"
-            f'<p class="by">Created by <strong>{e(author)}</strong></p><div class="pills">{chips}</div></div>')
+    return (f'<div class="opening"><h1>{e(title)}</h1><p class="lead">{e(lead)}</p>'
+            f'<p class="by">Created by <b>{e(author)}</b></p></div>')
 
 
-def banner(icon: str, kicker: str, title: str, text: str) -> str:
+def fact(number: str, what: str, note: str) -> str:
+    """... and one real number, over the flood."""
     e = html.escape
-    return (f'<div class="banner"><div class="icon">{icon}</div><div><div class="kicker">{e(kicker)}</div>'
-            f"<h1>{e(title)}</h1><p>{e(text)}</p></div></div>")
+    return f'<div class="fact"><strong>{e(number)}</strong><b>{e(what)}</b><p>{e(note)}</p></div>'
 
 
-def card_title(icon: str, title: str, module: str) -> str:
-    a = ACCENTS.get(module, ACCENTS["neutral"])
-    return (f'<div class="card-title"><span class="dot" style="background:{a["soft"]}">{icon}</span>'
-            f"{html.escape(title)}</div>")
+def card(photo: str, number: str, title: str, where: str, text: str) -> str:
+    e = html.escape
+    return (f'<div class="way"><div class="shot" style="background-image:url({e(photo)})"><strong>{e(number)}</strong></div>'
+            f'<h3>{e(title)}</h3><p class="where">{e(where)}</p><p>{e(text)}</p></div>')
 
 
-def ticks(items: list[str], module: str = "neutral") -> str:
-    a = ACCENTS.get(module, ACCENTS["neutral"])
-    lis = "".join(f"<li>{html.escape(i)}</li>" for i in items)
-    return f'<ul class="ticks" style="--tick:{a["accent"]}">{lis}</ul>'
+def banner(module: str, title: str, text: str) -> str:
+    e = html.escape
+    photo = f' style="--photo:url(app/static/img/{PHOTOS[module]}.webp)"' if module in PHOTOS else ""
+    return f'<div class="banner"{photo}><h1>{e(title)}</h1><p>{e(text)}</p></div>'
 
 
 def chips(items: list[tuple[str, str]]) -> str:

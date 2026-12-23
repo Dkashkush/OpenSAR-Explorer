@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Deepa Kumari. All rights reserved. See LICENSE.
 # Exports the arrays behind the real pictures on the website and in the app, by repeating runs recorded in
-# docs/real-data-results.md on NISAR data (scripts/real_pictures.py). scripts/render_pictures.py draws the pictures.
+# docs/real-data-results.md on NISAR data (scripts/real_pictures.py). The pictures are drawn from them afterwards.
 #
 # Needs the EARTHDATA_TOKEN repository secret. Run it: Actions tab -> "Real pictures" -> Run workflow.
 # Results: small .npz files, as a downloadable artifact and as git blobs of this repository (their IDs are on the

@@ -103,7 +103,6 @@ def test_place_search_in_the_app(monkeypatch):
         {"name": "Venice, Italy", "lat": 45.4371, "lon": 12.3326, "bbox": (12.28, 45.38, 12.40, 45.48)}])
     at = AppTest.from_function(_ground_motion_page, default_timeout=60)  # the app opens on Home; test the page
     at.run()
-    next(r for r in at.radio if "Analyse a real place" in r.options).set_value("Analyse a real place").run()
     next(t for t in at.text_input if t.label == "Search a place").input("Venice").run()
     next(b for b in at.button if b.label == "Search").click().run()
     assert not at.exception

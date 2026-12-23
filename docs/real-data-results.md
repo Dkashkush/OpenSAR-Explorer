@@ -246,25 +246,58 @@ not a miss: the braided river's channels move, so in the dry season much of what
 (occurrence ≥ 60 %) is sand bar. In both areas most flooded land "floods rarely" in the JRC record; that record is
 built from Landsat, which seldom sees through monsoon cloud, so it undercounts monsoon floods (the app now says so).
 
+#### Checked by camera: Morigaon against Sentinel-2
+
+Sentinel-2 photographs the same area every two to five days. `scripts/camera_pictures.py --log` measures, for each of its
+46 complete passes from June to November, how much of the ground was visible, and the water on the clear, haze-free ones
+(green brighter than short-wave infrared, scaled to the whole box; `docs/morigaon-2026-camera.json`).
+
+**The camera missed the flood's rise and peak.** On 11 passes in a row, from 29 June to 8 August, it saw about a fifth of
+the ground at best, and on seven of them nothing but cloud. NISAR passed three times in those weeks. When the sky opened
+on 13 August, the two agreed:
+
+| Camera date (ground visible) | All water, camera | NISAR date | All water, NISAR |
+|---|---|---|---|
+| 13 Aug (92 %) | 255 km² | 19 Aug | 256 km² |
+| 14 Sep (78 %) | 160 km² | 12 Sep | 157 km² |
+| 22 Sep (87 %) | 135 km² | 24 Sep | 117 km² |
+| 7 Oct (96 %) | 123 km² | 6 Oct | 74 km² |
+| 22 Oct (99 %) | 92 km² | 18 Oct | 46 km² |
+| 27 Oct (98 %) | 87 km² | 30 Oct | 56 km² |
+| 13 Nov (100 %) | 78 km² | 11 Nov | 50 km² |
+| 26 Nov (94 %) | 80 km² | 23 Nov | 57 km² |
+
+From October the camera counts 25-50 km² more. Channels and wet fields narrower than the radar map's 40 m cells are the
+likely reason, but this has not been checked. Three clear-looking dates (26 June, 17 October, 6 November) are left out: a
+thin haze over the whole scene makes dry land read as water. The areas are compared, not yet the maps cell by cell.
+
 ### Landslides: Kullu (Himachal Pradesh) and Wayanad (Kerala), whole monsoon
 
 The first images of June against the last of the period (mid-October to late November): all of the 2026 monsoon's
 slides. 40 m cells, vegetated slopes steeper than 15° (Copernicus DEM), HV drop of at least 3 dB measured against
-the typical change within about 1.5 km, patches of at least 1 ha.
+the typical change within about 1.5 km, patches of at least 1 ha. These runs still used the first rule, which checked
+grass and shrub slopes as well as forest.
 
 | | Kullu (Beas valley) | Wayanad (Mundakkai–Chooralmala hills) |
 |---|---|---|
 | NISAR images | track 55 A: 2 before (Jun 18, 30), 4 after (Oct 16 – Nov 21) | track 12 A (frames 7 + 8): 1 before (Jun 27), 4 after (Oct 13 – Nov 18) |
 | Vegetated steep slopes checked | 600.5 km² | 99.5 km² |
-| Possible scars | **17, 39.5 ha** (1 clear) | none |
+| Possible scars | 17, 39.5 ha: **not landslides** (13 of 17 checked, see below) | none |
 | No-event check (false alarms to expect) | 0.02 % of slopes, about 9.8 ha | 0 % |
 | Signal vs noise | **4.0×** | (nothing found, nothing expected) |
 
-The clearest Kullu scar, **12 ha on a 40° slope at 2,494 m (31.780 N, 77.238 E)**, with a 5.3 dB drop, appeared in
-every version of the run. A cluster of small scars on 40-46° slopes at 1,900-2,500 m lies around 31.72-31.75 N,
-77.10-77.12 E. Four scars above 3,000 m are labelled "possible (snow?)": the "after" images are from late autumn,
-and fresh snow can lower the signal like a scar. A descending pass over Wayanad (track 77) covered only about 17 %
-of the area with valid data, so the ascending run is the one reported.
+**The Kullu "scars" were not landslides.** Thirteen of the 17, including the largest (12 ha on a 40° slope at
+31.780 N, 77.238 E), were compared with Sentinel-2 photographs from before and after the monsoon. All 13 are open grass
+slopes that turned greener, like the land around them (vegetation index inside the outlines from about 0.33-0.70 to
+0.65-0.86); no scar is visible in any. The signal of 4 times the noise did not reveal this: the no-event check compares
+images of the same season, while the run compared June with October and November, when the grass of a whole slope has
+changed. So the tool now checks only slopes that were forested before (at least half tree cover in ESA WorldCover, and
+HV of at least −16 dB): the trunks and branches NISAR sees there do not come and go with the season. Kullu has to be run
+again with the new rule before anything can be said about its landslides.
+
+Wayanad's result stands: no new scar on 99.5 km² of slopes, a wider set than the forested slopes checked now. The bare
+track of the July 2024 slide is still visible from space and was, correctly, not reported as new. A descending pass over
+Wayanad (track 77) covered only about 17 % of the area with valid data, so the ascending run is the one reported.
 
 ### Earthquake: M7.0, eastern Tibet, 22 October 2026
 
@@ -314,9 +347,11 @@ first landslide rule took for 3,216 scars; drops are now measured against the ch
 | Interferogram pieces lined up within half a cycle folded an M7.0 into ±5 cm | Pieces kept as unwrapped for earthquakes |
 | The shortest interferogram across the earthquake covered 1 % of the area | Pairs ranked by coverage; frames of a pass joined |
 | Joined frames each warned "only 2 % valid" | Coverage judged on the joined image |
+| Grass slopes turning green after the rain were reported as 17 landslides (Kullu); photographs of 13 showed no scar | Only slopes that were forested before are checked; the others are counted as "not checked" |
 
 ## Still to do
 
+- Run Kullu again with the forest-only rule, and compare Morigaon's flood maps with the photographs cell by cell.
 - Fit the rate as a trend through all dates (time-series velocity), not only end minus start. That averages
   the atmosphere of every date and should cut the noise substantially.
 - Read incidence angles from OPERA's DISP-S1-STATIC product (38° is assumed now; about 5% scale error).

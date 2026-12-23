@@ -31,7 +31,7 @@ for the closest match.
    - **Never put your own Earthdata token here.** Visitors type their own.
 5. Click **Deploy**. The first build installs the scientific libraries and takes about 5-10 minutes. The app
    then opens at its link.
-6. Test it: open the link in a private browser window, run **Try the demo**, then a small real area (for
+6. Test it: open the link in a private browser window, run a demo from the **Demos** page, then a small real area (for
    example Mexico City with 6 pairs) with your token.
 
 ## Good to know

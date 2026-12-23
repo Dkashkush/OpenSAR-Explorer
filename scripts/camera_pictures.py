@@ -6,6 +6,7 @@ AWS, only the part over each place. Credit: "Contains modified Copernicus Sentin
 
     python scripts/camera_pictures.py                       # every picture, into site/assets/img
     python scripts/camera_pictures.py earthquakes season    # only these
+    python scripts/camera_pictures.py app                   # the app's smaller copies (static/img), from those
     python scripts/camera_pictures.py --log camera.json     # what the camera saw of Morigaon, pass by pass
 
 The colours are the red, green and blue bands put through one tone curve that keeps the texture of cloud and snow.
@@ -257,6 +258,30 @@ def season(out: Path) -> None:
         save(np.concatenate(list(stripes), axis=2), out / "season.webp", f.nx, 58)
 
 
+def app(out: Path, to: Path = Path("static/img")) -> None:
+    """Smaller copies for the app, and the opening picture as one still: the cloud on the left, the flood beside it."""
+    from PIL import Image
+
+    def small(name: str, width: int = 900) -> None:
+        im = Image.open(out / name)
+        im = im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
+        im.save(to / name, quality=60, method=6)
+
+    to.mkdir(parents=True, exist_ok=True)
+    for f in [*out.glob("plate_*.webp"), *out.glob("demo_*.webp")]:
+        small(f.name)
+    cloud, flood = (Image.open(out / f"morigaon_{n}.webp") for n in ("cloud", "flood"))
+    w, h, split = cloud.width, 940, cloud.width // 2  # in the middle, so it stays there however the page crops it
+    top = 150
+    still = cloud.crop((0, top, w, top + h))
+    still.paste(flood.crop((split, top, w, top + h)), (split, 0))
+    still.paste((255, 255, 255), (split - 2, 0, split + 2, h))
+    still.save(to / "home.webp", quality=58, method=6)
+    cloud.crop((700, 0, 1500, 1100)).save(to / "home_cloud.webp", quality=50, method=6)
+    flood.crop((760, 380, 1660, 1010)).save(to / "home_flood.webp", quality=56, method=6)
+    print(f"  {to}: {sum(f.stat().st_size for f in to.glob('*')) / 1000:.0f} kB in all", flush=True)
+
+
 def log(path: Path) -> None:
     """What the camera saw on every pass of the season, and the land under water on the clear, haze-free ones.
 
@@ -288,14 +313,14 @@ def log(path: Path) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("what", nargs="*", help="default: all of opening, season, " + ", ".join(PLATES))
+    ap.add_argument("what", nargs="*", help="default: all of opening, season, " + ", ".join(PLATES) + ", app")
     ap.add_argument("--out", default="site/assets/img")
     ap.add_argument("--log", help="only write what the camera saw of Morigaon, pass by pass, to this file")
     a = ap.parse_args()
     if a.log:
         return log(Path(a.log))
-    for name in a.what or ["opening", "season", *PLATES]:
-        {"opening": opening, "season": season}.get(name, lambda out, n=name: plate(n, out))(Path(a.out))
+    for name in a.what or ["opening", "season", *PLATES, "app"]:
+        {"opening": opening, "season": season, "app": app}.get(name, lambda out, n=name: plate(n, out))(Path(a.out))
 
 
 if __name__ == "__main__":

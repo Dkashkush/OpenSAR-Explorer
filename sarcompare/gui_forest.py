@@ -8,8 +8,8 @@ from pathlib import Path
 
 import streamlit as st
 
-from sarcompare.gui import (ICON, MAX_AOI_KM2, MODE_DEMO, MODE_REAL, ONLINE, choose_area, friendly_error,
-                            download_grid, results_title, session_id, show_map, show_notes, step, token_step)
+from sarcompare.gui import (ICON, ONLINE, check_area, check_form, choose_area, demo_button, download_grid,
+                            friendly_error, results_title, session_id, show_map, show_notes, step, token_step)
 
 STAGES = {"search": "Finding NISAR images", "load": "Reading the radar images",
           "reference": "Adding independent forest maps", "change": "Looking for forest loss",
@@ -49,17 +49,13 @@ def forest_settings():
                 min_ha=float(min_ha))
 
 
-def build_forest_config(mode, bbox, period, token, adv):
-    from sarcompare.biomass.demo import forest_demo_config
+def build_forest_config(bbox, period, token, adv):
     from sarcompare.biomass.pipeline import ForestConfig
 
-    out = f"outputs/{session_id()}" if ONLINE else "outputs"
-    if mode == MODE_DEMO:
-        cfg = forest_demo_config(output_dir=out)
-    else:
-        cfg = ForestConfig(name="my_forest", aoi=list(bbox), start=period[0], end=period[1], output_dir=out,
-                           flight_direction=adv["direction"], max_dates=adv["dates"])
-        cfg.earthdata_token = token or None  # per session; never os.environ
+    cfg = ForestConfig(name="my_forest", aoi=list(bbox), start=period[0], end=period[1],
+                       output_dir=f"outputs/{session_id()}" if ONLINE else "outputs",
+                       flight_direction=adv["direction"], max_dates=adv["dates"])
+    cfg.earthdata_token = token or None  # per session; never os.environ
     cfg.resolution_m, cfg.drop_db, cfg.min_zone_ha = adv["res"], adv["drop"], adv["min_ha"]
     return cfg
 
@@ -171,48 +167,25 @@ def show_forest_results(r):
 def page_forest():
     from sarcompare.biomass.webmap import FOREST_PLACES
 
-    with st.container(border=True, key="step_f_mode"):
-        step(1, "What would you like to do?")
-        modes = [MODE_DEMO, MODE_REAL]
-        captions = ["No account needed. A made-up forest, written in the real NISAR format, shows how it works.",
-                    "Maps biomass and forest loss for a real forest (free NASA account)."]
-        mode = st.radio("Forest mode", modes, captions=captions, horizontal=True, label_visibility="collapsed",
-                        key="f_mode")
-        if mode == MODE_DEMO:
-            st.info("**Demo:** a made-up 14 × 13 km forest in central India with a mine extension cleared during "
-                    "the monsoon, an older mine cut, and a patch cleared early in 2026. Just press **Run** below.")
-    bbox, period, token = None, (None, None), None
-    if mode == MODE_DEMO:
-        n_next = 2
-    else:
-        with st.container(border=True, key="step_f_area"):
-            bbox = choose_area(FOREST_PLACES, ns="f_", step_no=2,
-                               hint="Pick an example forest, or search a place and draw a box over the forest. "
-                                    "100-1,000 km² works best.")
-        with st.container(border=True, key="step_f_period"):
-            period = choose_forest_period(3)
-        with st.container(border=True, key="step_f_token"):
-            token = token_step(4)
-        n_next = 5
+    demo_button("forest")
+    with st.container(border=True, key="step_f_area"):
+        bbox = choose_area(FOREST_PLACES, ns="f_", hint="Pick an example forest, or search a place and draw a box "
+                                                        "over the forest. 100-1,000 km² works best.")
+    with st.container(border=True, key="step_f_period"):
+        period = choose_forest_period(2)
+    with st.container(border=True, key="step_f_token"):
+        token = token_step(3)
     adv = forest_settings()
     with st.container(border=True, key="step_f_run"):
-        step(n_next, "Run", "The demo takes under a minute; a real forest 2-5 minutes.")
+        step(4, "Run", "This usually takes 2-5 minutes.")
         if st.button("▶ Run forest analysis", type="primary", key="f_run"):
-            problem = None
-            if mode == MODE_REAL and not bbox:
-                problem = "Please choose an area first (step 2)."
-            elif mode == MODE_REAL and ONLINE and not token:
-                problem = "Please paste your free NASA Earthdata token (step 4)."
-            elif mode == MODE_REAL and period[0] and period[1] and period[0] >= period[1]:
-                problem = "The start date must be before the end date."
+            problem = check_form(bbox, token, 3, period)
             if problem:
                 st.warning(problem)
             else:
                 try:
-                    cfg = build_forest_config(mode, bbox, period, token, adv)
-                    if ONLINE and mode == MODE_REAL and cfg.get_aoi().area_km2() > MAX_AOI_KM2:
-                        raise ValueError(f"The online version handles areas up to {MAX_AOI_KM2:,.0f} km². "
-                                         "Draw a smaller box, or run the app on your own computer.")
+                    cfg = build_forest_config(bbox, period, token, adv)
+                    check_area(cfg)
                 except ValueError as e:
                     st.warning(str(e))
                 else:

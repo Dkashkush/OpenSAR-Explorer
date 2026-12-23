@@ -208,14 +208,20 @@ def test_hazard_picker_steps(monkeypatch):
     assert not at.exception
     at.radio(key="d_hazard").set_value("⛰️ Landslides").run()
     assert not at.exception and "▶ Find landslides" in [b.label for b in at.button]
-    at.radio(key="l_mode").set_value("Analyse a real place").run()
-    assert not at.exception
     assert any("Wayanad" in o for sb in at.selectbox for o in sb.options)
     at.radio(key="d_hazard").set_value("🌍 Earthquakes").run()
     assert not at.exception and "▶ Analyse the earthquake" in [b.label for b in at.button]
-    at.radio(key="q_mode").set_value("Analyse a real place").run()
     at.radio(key="q_how").set_value("Type one in").run()
     assert not at.exception and at.number_input(key="q_mag").value == 6.0
+
+
+def test_a_link_opens_one_hazard():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_function(_disaster_page, default_timeout=60)
+    at.query_params["hazard"] = "landslide"  # the website's links: /disasters?hazard=landslide
+    at.run()
+    assert not at.exception and "▶ Find landslides" in [b.label for b in at.button]
 
 
 # ---------------------------------------------------------------------- lessons from the real runs

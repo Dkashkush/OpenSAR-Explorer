@@ -28,10 +28,14 @@ OpenSAR Explorer is built as a set of modules. Three are available now:
 
 More modules can be added on the same foundation (see the [Roadmap](#roadmap)).
 
-![Side-by-side rate maps from the synthetic demo](docs/demo_rate_maps.png)
+[![Monsoon cloud over Morigaon, Assam, and the flood under it](site/assets/img/share.jpg)](https://opensar-explorer.streamlit.app)
 
-*Synthetic demo. A subsiding city is seen by both sensors (agreement r = 0.71, slope 1.02). A landslide
-under forest is seen only by NISAR, because C-band loses coherence in vegetation. Grey = no reliable data.*
+*Real photographs (Sentinel-2): the monsoon cloud over Morigaon, Assam, on 14 July 2026, and the same land on
+13 August, when the sky first cleared, with water in blue. NISAR's radar had measured the flood through the cloud:
+243 km² at its peak on 26 July.*
+
+**Open the app:** https://opensar-explorer.streamlit.app · **Website:** https://dkashkush.github.io/OpenSAR-Explorer/ ·
+**Every real result:** [docs/real-data-results.md](docs/real-data-results.md)
 
 ## Why compare them?
 
@@ -102,9 +106,12 @@ python.org:
 The app opens in your web browser but runs **on your own computer**. It is built to be easy for
 non-specialists:
 
-- **Ground Motion page, a guided 1-2-3 flow:** choose *Try the demo*, *Analyse a real place*, or *Use files I
-  already have*. **Search any place by name** (the map zooms there), pick an example place, or **draw a box
-  on the map**; choose a time period, and optionally turn on extra checks.
+- **One page per tool, a guided 1-2-3 flow for real places:** **search any place by name** (the map zooms there),
+  pick an example place, or **draw a box on the map**; choose a time period, and press Run. On your own computer,
+  the Ground Motion page can also use satellite files you already downloaded.
+- **Demos on a page of their own:** five made-up places with something hidden in each (a flood, landslides, an
+  earthquake, a sinking city, a felled forest). Each demo ends with a table of what was hidden and what the app
+  found. Nothing on the other pages is made up.
 - **Results start with "In short":** a few plain sentences, such as "The ground is sinking by up to 9.5 cm per
   year … both satellites see it".
 - **An interactive map** follows, with street or satellite basemaps, switchable NISAR / Sentinel-1 /
@@ -137,12 +144,23 @@ it under *Secrets* (environment variables and Streamlit secrets both work). In h
 | **Render / Fly.io / any Docker host** | Free or cheap tiers | Deploy the `Dockerfile`; the app listens on `$PORT` |
 
 What to expect online:
-- **The demo works well online** and makes a good portfolio link.
+- **The demos work well online** and need no account.
 - **Real NISAR data is heavy.** Each GUNW file is hundreds of MB, and free servers have limited disk, memory and
   time. Keep areas and pair counts small online, and run big studies on your own computer.
 - **Free servers sleep** when unused and forget files on restart. Visitors should download their report.
 - **Visitors need their own free Earthdata token** for real data. Never put your own token in the server's
   settings for a public app, or everyone would download with your account.
+
+## Project website
+
+The `site/` folder is a plain website (no build step): the main page, with real photographs and real results only, and
+a separate Demos page. It is published on GitHub Pages by Actions → **Website** → Run workflow, once *Settings → Pages →
+Source* is set to *GitHub Actions*.
+
+- `scripts/camera_pictures.py` makes every photograph from free Sentinel-2 images, and measures how much of the ground
+  the camera could see on each pass (`docs/morigaon-2026-camera.json`).
+- `scripts/demo_pictures.py` draws the pictures of the Demos page from what the app finds; `tests/test_demos.py` checks
+  that the numbers on that page are the app's own.
 
 ## Command line
 
@@ -471,6 +489,7 @@ sarcompare/
   gui.py          graphical interface (sarcompare gui)
   pipeline.py     orchestration with per-stage events (used by the CLI and the web app)
   demo.py         synthetic scene written in real product layouts
+  demos.py        the five demos: what is hidden in each, and whether the app found it
   biomass/        Forests & Biomass module: GCOV reader, forest reference data, biomass model, forest loss,
                   figures, report, web map, synthetic forest demo
   gui_forest.py   the app's Forests & Biomass page
@@ -478,7 +497,10 @@ sarcompare/
                   (Copernicus DEM slopes, scar detection, no-event check), earthquakes (USGS catalogue, GUNW ground
                   shift, damage proxy); figures, reports, web maps, synthetic demos
   gui_disaster.py the app's Disasters page
-  gui_home.py, ui_style.py   Home page and the app's look
+  gui_demos.py    the app's Demos page
+  gui_home.py, ui_style.py   Home page and the app's look (pictures and fonts in static/)
+site/             the project website (GitHub Pages)
+scripts/          pictures for the website and the app, and tools for the GitHub workflows
 app.py            alternative GUI entry point (streamlit run app.py)
 Start-GUI.bat, start-gui.command, start-gui.sh   double-click launchers
 Dockerfile, requirements.txt, packages.txt, .streamlit/   online hosting
