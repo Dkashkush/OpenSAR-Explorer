@@ -322,8 +322,9 @@ def main(argv=None) -> int:
     ls.add_argument("--bbox", nargs=4, type=float, metavar=("WEST", "SOUTH", "EAST", "NORTH"))
     ls.add_argument("--name", default="landslide_area")
     ls.add_argument("--event-date", help="day of the heavy rain or earthquake, YYYY-MM-DD")
-    ls.add_argument("--season", action="store_true", help="compare with the LAST images of the period (all of a "
-                                                          "season's slides) instead of those just after the event")
+    ls.add_argument("--season", action="store_true", help="compare with the LAST images of the period, up to 15 "
+                                                          "November (all of a season's slides), instead of those just "
+                                                          "after the event")
     ls.add_argument("--before-days", type=int, help="look for images this many days before the event (default 75)")
     ls.add_argument("--after-days", type=int, help="...and this many days after it (default 90)")
     ls.add_argument("--max-before", type=int)

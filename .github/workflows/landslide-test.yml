@@ -2,7 +2,7 @@
 # Runs the Disasters module (landslides) on REAL NISAR GCOV data over Indian hills, on GitHub's servers.
 #
 # Needs the EARTHDATA_TOKEN repository secret. Run it: Actions tab -> "Landslide test" -> Run workflow.
-# "season" compares the first images of the monsoon (June) with the last ones of the period (all of a season's
+# "season" compares the first images of the monsoon (June) with the last ones up to 15 November (all of a season's
 # slides); "event" compares the images just before and just after one heavy-rain day.
 
 name: Landslide test
@@ -19,7 +19,7 @@ on:
         description: "custom only: 'west south east north'"
         default: "76.08 11.43 76.22 11.53"
       mode:
-        description: "season (June vs end of period) or event (just before vs just after event_date)"
+        description: "season (June vs mid-November) or event (just before vs just after event_date)"
         type: choice
         options: [season, event]
         default: season

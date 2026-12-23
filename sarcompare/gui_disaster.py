@@ -269,7 +269,7 @@ def choose_landslide_event(n: int):
     step(n, "When?", "Landslides are found by comparing NISAR images before and after a heavy-rain day (or a whole "
                      "monsoon).")
     today = date.today()
-    choice = st.radio("Event", ["A heavy-rain day", "The whole monsoon so far"], horizontal=True,
+    choice = st.radio("Event", ["A heavy-rain day", "The whole monsoon (June to mid-November)"], horizontal=True,
                       label_visibility="collapsed", key="l_when")
     first = GCOV_START + timedelta(days=13)
     if choice == "A heavy-rain day":

@@ -225,6 +225,19 @@ def test_a_link_opens_one_hazard():
 
 
 # ---------------------------------------------------------------------- lessons from the real runs
+def test_a_season_ends_before_the_trees_freeze():
+    """Kullu, December 2026: frozen forest echoed 4 dB weaker than in June and passed for scars."""
+    from sarcompare.disaster.landslide import LandslideConfig
+
+    def end(**kw):
+        return LandslideConfig(aoi=[77.0, 31.7, 77.1, 31.8], **kw).end
+
+    assert end(event_date="2026-07-01", after_days=170, after_pick="latest") == date(2026, 11, 15)
+    assert end(event_date="2026-07-01", after_days=60, after_pick="latest") == date(2026, 8, 30)  # season still running
+    assert end(event_date="2026-07-01", after_days=170) == date(2026, 12, 18)  # one event: nothing changes
+    assert end(event_date="2026-12-05", after_days=60, after_pick="latest") == date(2027, 2, 3)
+
+
 def test_regional_change_is_not_a_landslide():
     """Tibet, October 2026: frozen ground and snow lowered HV everywhere; only the local drop is a scar."""
     rng = np.random.default_rng(5)

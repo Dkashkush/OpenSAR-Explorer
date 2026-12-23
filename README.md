@@ -431,7 +431,8 @@ CWC and your state disaster management authority.
 ### Landslides
 
 1. **Images**: the NISAR GCOV images just before a heavy-rain day and just after it (or, for a whole monsoon, the
-   first images of June and the last of the period), on one track; the median of each side removes speckle.
+   first images of June and the last ones up to 15 November, before frozen trees weaken the echo), on one track; the
+   median of each side removes speckle.
 2. **Slopes**: Copernicus DEM GLO-30, slopes steeper than 15°, forested before (ESA WorldCover tree cover and an HV
    level forest has). Grass, shrub and crop slopes are left out: their signal changes with the seasons as much as a
    landslide would change it.

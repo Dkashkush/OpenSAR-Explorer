@@ -53,7 +53,9 @@ __all__ = ["LandslideConfig", "LandslidePipeline", "LandslideResult", "NoGCOVErr
            "split_dates", "summary"]
 
 FOREST_HV_DB = -16.0  # forest returns more L-band HV than this; grass, crops and bare ground mostly return less
-SNOW_ELEVATION_M = 3000  # above this, autumn and winter snow can mimic a scar
+SNOW_ELEVATION_M = 3000  # above this, snow and frozen trees in autumn and spring can mimic a scar...
+WINTER_ELEVATION_M = 2000  # ... and above this from December to February
+SEASON_END = (11, 15)  # a whole monsoon is judged on images up to 15 November, before the trees freeze
 
 
 @dataclass
@@ -105,7 +107,11 @@ class LandslideConfig:
 
     @property
     def end(self) -> date:
-        return self.event_date + timedelta(days=self.after_days)
+        last = self.event_date + timedelta(days=self.after_days)
+        winter = date(self.event_date.year, *SEASON_END)
+        # A season's slides are compared with the last images of the period. In December the frozen trees of Kullu echoed
+        # up to 4.5 dB weaker than in June and passed for four small scars; photographs showed the forest still standing.
+        return min(last, winter) if self.after_pick == "latest" and winter > self.event_date else last
 
     @property
     def max_dates(self) -> int:
@@ -424,10 +430,11 @@ class LandslidePipeline(GCOVStages):
                               people_near=float(pop[ring].sum()) if pop is not None else 0.0,
                               built_near_ha=float(built[ring].sum() * ha) if built is not None else 0.0,
                               label="clear" if d >= cfg.drop_db + 2 else "possible"))
-        cold = any(r.dates[k].month in (10, 11, 12, 1, 2, 3, 4) for k in r.after)
-        high = [z for z in zones if z.elevation_m > SNOW_ELEVATION_M] if cold else []
+        months = {r.dates[k].month for k in r.after}
+        frost_m = (WINTER_ELEVATION_M if months & {12, 1, 2} else SNOW_ELEVATION_M if months & {10, 11, 3, 4} else np.inf)
+        high = [z for z in zones if z.elevation_m > frost_m]
         for z in high:
-            z.label = "possible (snow?)"
+            z.label = "possible (snow or frost?)"
         zones.sort(key=lambda z: (-z.area_ha))
         remap = np.zeros(n + 1, dtype=int)
         for i, z in enumerate(zones, start=1):
@@ -440,9 +447,9 @@ class LandslidePipeline(GCOVStages):
                   largest_ha=zones[0].area_ha if zones else 0.0)
         notes = []
         if high:
-            notes.append(Note("impact", INFO, f"{len(high)} scar(s) lie above {SNOW_ELEVATION_M:,} m and the 'after' "
-                                              "images are from the cold season: fresh snow can lower the signal like a "
-                                              "scar, so these are labelled 'possible (snow?)'."))
+            notes.append(Note("impact", INFO, f"{len(high)} scar(s) lie above {frost_m:,.0f} m and the 'after' "
+                                              "images are from the cold season: snow and frozen trees can lower the "
+                                              "signal like a scar, so these are labelled 'possible (snow or frost?)'."))
         if zones:
             z = zones[0]
             notes.append(Note("impact", WARN, f"{len(zones)} possible landslide scar{'s' if len(zones) != 1 else ''} "
