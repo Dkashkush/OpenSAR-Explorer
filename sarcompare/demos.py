@@ -158,11 +158,14 @@ def _flood_check(r) -> list[Check]:
     found = [row["flood_km2"] for row in r.by_date]
     dry = max((f for h, f in zip(hidden, found) if h == 0), default=0.0)
     trees, seen = float(m["forest_strip"].sum() * km), float(r.stats.get("flooded_veg_max_km2") or 0)
+    fields, left_out = float(m["paddy"].sum() * km), float(r.stats.get("rice_km2") or 0)
     return [
         Check("Monsoon flood at its largest", f"{max(hidden):.0f} km²", f"{found[k]:.0f} km² on {r.dates[k].day} {r.dates[k]:%B}",
               _near(found[k], max(hidden), 0.05 * max(hidden))),
         Check("Water standing under riverside trees", f"{trees:.0f} km²", f"{seen:.0f} km²",
               _near(seen, trees, 0.15 * trees)),
+        Check("Rice fields filled for planting, which look like a flood", f"{fields:.0f} km², not a flood",
+              f"{left_out:.0f} km², counted apart", _near(left_out, fields, 0.15 * fields)),
         Check("Passes with no flood", "nothing to report", f"{dry:.1f} km² at most", dry < 0.5),
     ]
 
@@ -229,11 +232,13 @@ def _quake_check(r) -> list[Check]:
 
 DEMOS: dict[str, Demo] = {d.key: d for d in (
     Demo("flood", "A river in flood", "Floods", "Disasters", "disaster", "🌊",
-         "A meandering river crosses farmland with four villages. The monsoon flood rises in mid-July, reaches two "
-         "of the villages and the riverside trees, and is gone by the end of August.",
-         "Bright blue is flooded land on 7 August, dark blue the river itself, green the water standing under trees.",
+         "A meandering river crosses farmland with four villages. Early in July farmers fill rice fields with water for "
+         "planting, which looks like a flood and must not be reported as one. The real flood rises in mid-July, reaches "
+         "two of the villages and the riverside trees, and is gone by the end of August.",
+         "Bright blue is flooded land on 7 August, dark blue the river itself, green the water standing under trees, "
+         "yellow the rice fields planted in July.",
          ("A flood at its largest from 26 July to 7 August", "Water standing under the riverside trees",
-          "Passes with no flood at all"), _flood_config, _flood_check),
+          "Rice fields filled with water for planting", "Passes with no flood at all"), _flood_config, _flood_check),
     Demo("landslide", "Hills after a cloudburst", "Landslides", "Disasters", "disaster", "⛰️",
          "Forested hills above a farmed valley. After a cloudburst on 30 July three slopes fail. Three other changes "
          "look similar and must not be reported.",

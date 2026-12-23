@@ -23,7 +23,8 @@ from . import water as W
 
 __all__ = ["FloodConfig", "FloodPipeline", "FloodResult", "FloodZone", "NoGCOVError", "summary"]
 
-FLOOD_CODES = {"flood": 1, "flooded_vegetation": 2, "normal_water": 3}
+FLOOD_CODES = {"flood": 1, "flooded_vegetation": 2, "normal_water": 3, "rice_planting": 4}
+CLEAR = 1.5  # a flood is clear when it is at least this many times the land that looks like water by mistake
 
 
 @dataclass
@@ -110,7 +111,9 @@ class FloodResult:
     checks: list = field(default_factory=list)  # WaterCheck per image (None where it could not be checked)
     levels: np.ndarray | None = None  # HH water level per image (dB)
     water: np.ndarray | None = None  # (date, y, x) open water
-    flood: np.ndarray | None = None  # (date, y, x) flood water (open)
+    flood: np.ndarray | None = None  # (date, y, x) land under water, without rice planting
+    rice: np.ndarray | None = None  # (date, y, x) fields under water because rice was being planted
+    rice_judged: np.ndarray | None = None  # (date,) whether later images allow to tell rice planting from a flood
     flooded_veg: np.ndarray | None = None  # (date, y, x) possible flooded vegetation
     open_water: np.ndarray | None = None  # (date, y, x) flood water as dark as the rivers and lakes of that image
     permanent: np.ndarray | None = None
@@ -144,6 +147,14 @@ class FloodResult:
         if not self.by_date:
             return None
         return int(np.argmax([d["flood_km2"] for d in self.by_date]))
+
+    @property
+    def clear(self) -> bool:
+        """Whether the largest flood stands out from the land that looks like water by mistake on an ordinary image."""
+        if self.peak_index is None:
+            return False
+        most = self.by_date[self.peak_index]["flood_km2"]
+        return most > 0 and most >= CLEAR * self.stats.get("error_km2", 0.0)
 
 
 class FloodPipeline(GCOVStages):
@@ -214,7 +225,16 @@ class FloodPipeline(GCOVStages):
         if wc is not None:
             r.permanent |= np.nan_to_num(wc["water"]) >= 0.5
         r.flood = W.floods(r.water, r.ref_index, r.permanent)
+        if all(a is not None and np.isfinite(a).any() for a in (r.hh_db, r.hv_db)) and len(r.scenes) > 1:
+            r.rice, r.rice_judged = W.rice_planting(
+                r.hh_db, r.hv_db, r.flood, r.dates, None if wc is None else np.nan_to_num(wc["crop"]) >= 0.5,
+                cells=max(3, 2 * round(100 / cfg.resolution_m) + 1))
+            r.flood = W.clean(r.flood & ~r.rice)
         r.open_water = W.open_water(cube, r.water, r.flood, r.permanent)
+        normal = r.permanent | r.water[r.ref_index]
+        seen = r.water if r.rice is None else r.water & ~r.rice
+        r.stats["error_km2"] = float(W.ordinary_error(seen, W.drier_images(r.water, valid), dry_land)
+                                     * (~normal).sum() * r.grid.cell_ha / 100)
         notes = []
         # scored on the drier images: on a flood day, never-wet land may truly be under water
         ok = [c for c, dr in zip(r.checks, drier) if c is not None and dr] or [c for c in r.checks if c is not None]
@@ -267,6 +287,7 @@ class FloodPipeline(GCOVStages):
             f = r.flood[k]
             row = {"date": str(d), "water_km2": float(r.water[k].sum() * ha / 100), "flood_km2": float(f.sum() * ha / 100),
                    "open_km2": float(r.open_water[k].sum() * ha / 100) if r.open_water is not None else None,
+                   "rice_km2": float(r.rice[k].sum() * ha / 100) if r.rice is not None and r.rice_judged[k] else None,
                    "people": float(pop[f].sum()) if pop is not None else None,
                    "cropland_ha": float(crop[f].sum() * ha) if crop is not None else None,
                    "built_ha": float(built[f].sum() * ha) if built is not None else None,
@@ -284,7 +305,11 @@ class FloodPipeline(GCOVStages):
         peak = r.peak_index
         if peak is not None:
             st.update(peak_date=str(dates[peak]), peak_km2=r.by_date[peak]["flood_km2"],
-                      peak_people=r.by_date[peak]["people"], peak_open_km2=r.by_date[peak]["open_km2"])
+                      peak_people=r.by_date[peak]["people"], peak_open_km2=r.by_date[peak]["open_km2"], clear=r.clear)
+        planted = [d["rice_km2"] or 0.0 for d in r.by_date]
+        if max(planted) > 0:
+            st.update(rice_date=str(dates[int(np.argmax(planted))]), rice_km2=max(planted),
+                      rice_max_km2=float(r.rice.any(axis=0).sum() * ha / 100))
         # zones: connected patches of land flooded at least once
         min_cells = max(1, math.ceil(cfg.min_zone_ha / ha))
         lab, n = label_zones(ever, min_cells)
@@ -311,9 +336,8 @@ class FloodPipeline(GCOVStages):
             text = (f"Largest flood extent on {dates[peak]}: {pk['flood_km2']:,.1f} km²"
                     + (f", where about {pk['people']:,.0f} people live" if pk["people"] is not None else "")
                     + (f", including {pk['cropland_ha']:,.0f} ha of cropland" if pk["cropland_ha"] else "") + ".")
-            notes.append(Note("impact", WARN, text))
-            if shallow_text(pk):
-                notes.append(Note("impact", INFO, shallow_text(pk)))
+            notes.append(Note("impact", WARN, text) if r.clear else Note("impact", INFO, unclear_text(r)))
+            notes += [Note("impact", INFO, t) for t in water_texts(r)]
             notes.append(Note("impact", INFO,
                               f"Land flooded on at least one image: {st['flood_max_km2']:,.1f} km² in {len(zones)} "
                               f"zone{'s' if len(zones) != 1 else ''} of {cfg.min_zone_ha:g} ha or more"
@@ -348,9 +372,11 @@ class FloodPipeline(GCOVStages):
                 continue
 
     def extent_map(self) -> np.ndarray:
-        """1 = flood (open water), 2 = possible flooded vegetation, 3 = normal water; 0 = dry."""
+        """1 = flood (open water), 2 = possible flooded vegetation, 3 = normal water, 4 = rice planting; 0 = dry."""
         r = self.result
         out = np.zeros(r.grid.shape, dtype="uint8")
+        if r.rice is not None:
+            out[r.rice.any(axis=0)] = FLOOD_CODES["rice_planting"]
         out[r.permanent | r.water[r.ref_index]] = FLOOD_CODES["normal_water"]
         if r.flooded_veg is not None:
             out[r.flooded_veg.any(axis=0)] = FLOOD_CODES["flooded_vegetation"]
@@ -418,14 +444,32 @@ class FloodPipeline(GCOVStages):
         return self.result
 
 
-def shallow_text(row: dict) -> str:
-    """What to say when much of an image's flood is not open water; empty when nearly all of it is."""
-    flood, open_km2 = row["flood_km2"], row.get("open_km2")
-    if open_km2 is None or flood <= 0 or open_km2 > 0.9 * flood:
-        return ""
-    return (f"About {open_km2:,.0f} km² of that is as dark as open water. The other {flood - open_km2:,.0f} km² is shallow or "
-            "patchy water. Rice fields filled for planting (in India mostly June to August) look the same, and a radar "
-            "image cannot tell them from a flood.")
+def unclear_text(r: FloodResult) -> str:
+    """What to say when the largest flood is no larger than the app's own mistakes."""
+    pk = r.by_date[r.peak_index]
+    return (f"No clear flood between {r.dates[0]} and {r.dates[-1]}: the most was {pk['flood_km2']:,.1f} km² of land under "
+            f"water on {r.dates[r.peak_index]}, and on an ordinary image up to {r.stats['error_km2']:,.0f} km² of dry land "
+            "looks like water here by mistake.")
+
+
+def water_texts(r: FloodResult) -> list[str]:
+    """What else to say about the water: rice planting, images too recent to tell, shallow water."""
+    st, pk, out = r.stats, r.by_date[r.peak_index], []
+    if st.get("rice_km2", 0) >= 1:
+        out.append(f"Rice planting is not counted as flood: on {st['rice_date']}, {st['rice_km2']:,.0f} km² of fields stood "
+                   "under water, and within weeks their echo rose as only a young rice crop's does. Where rice is sown "
+                   "thinly, some of these fields may still be in the flood figures.")
+    if not r.clear:
+        return out
+    if r.rice is not None and pk["rice_km2"] is None and (pk["cropland_ha"] or 0) > 50 * pk["flood_km2"]:
+        out.append(f"The image of {r.dates[r.peak_index]} is too recent to tell a flood from rice fields filled for "
+                   "planting (in India mostly June to August). An image five weeks later would show whether rice grew "
+                   "there. Until then, compare with a photograph or with local reports.")
+    flood, open_km2 = pk["flood_km2"], pk["open_km2"]
+    if open_km2 is not None and open_km2 < 0.9 * flood:
+        out.append(f"About {open_km2:,.0f} km² of the flood is as dark as open water. The other {flood - open_km2:,.0f} km² is "
+                   "shallow or patchy water.")
+    return out
 
 
 def zones_geojson(r: FloodResult) -> dict:

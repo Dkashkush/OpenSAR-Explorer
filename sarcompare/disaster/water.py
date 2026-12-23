@@ -24,6 +24,10 @@ HH rises at least ``ratio_rise_db`` more than HV does (a weaker signal than open
 Floods. Water that is not normally there: not water on the driest image of the period (the reference), and not
 permanent water in the JRC record. On a floodplain this includes the seasonal spreading of the river, which is
 what a monsoon flood is.
+
+Rice planting. Farmers fill rice fields with water for planting, and the fields go as dark as in a flood. The images
+that follow tell the two apart: the young crop's upright stems stand in water and send HH straight back, so HH rises
+within weeks to far above HV. After a flood it only returns to where it was. Such fields are counted apart.
 """
 
 from __future__ import annotations
@@ -36,8 +40,8 @@ import numpy as np
 from ..biomass.analysis import separate, spatial_blocks
 
 __all__ = ["WaterCheck", "check_image", "clean", "common_levels", "drier_images", "duration_days", "flooded_vegetation",
-           "floods", "median_db", "open_water", "score",
-           "reference_classes", "reference_index", "spatial_blocks", "stable_thresholds", "water_maps"]
+           "floods", "median_db", "open_water", "ordinary_error", "reference_classes", "reference_index",
+           "rice_planting", "score", "spatial_blocks", "stable_thresholds", "water_maps"]
 
 
 @dataclass
@@ -198,12 +202,8 @@ OPEN_WATER_DB = 3.0  # on NISAR's 2026 monsoon images of Morigaon, 91-98 % of ri
 
 def open_water(cube_db: np.ndarray, water: np.ndarray, flood: np.ndarray, permanent: np.ndarray,
                tol_db: float = OPEN_WATER_DB) -> np.ndarray | None:
-    """Flood cells about as dark as the rivers and lakes on the same image, shape (date, y, x).
-
-    The other flood cells are shallow or patchy water. Around Morigaon in July 2026 this was mostly rice land at planting
-    time: its echo then rose pass by pass until October, and photographs show it green by September and harvested in
-    November. None when an image shows too little known water to compare with.
-    """
+    """Flood cells about as dark as the rivers and lakes on the same image, shape (date, y, x). The other flood cells
+    are shallow or patchy water. None when an image shows too little known water to compare with."""
     out = np.zeros_like(flood)
     for k, img in enumerate(cube_db):
         known = img[permanent & water[k] & np.isfinite(img)]
@@ -211,6 +211,55 @@ def open_water(cube_db: np.ndarray, water: np.ndarray, flood: np.ndarray, perman
             return None
         out[k] = flood[k] & (img <= np.median(known) + tol_db)
     return out
+
+
+RICE_GAP_DB = 12.0  # HH this far above HV: upright stems standing in water
+RICE_RISE_DB = 8.0  # ... and HH this far above its level while the field was under water
+RICE_WAIT, RICE_WITHIN = 36, 120  # days after planting between which the crop shows
+
+
+def rice_planting(hh_db: np.ndarray, hv_db: np.ndarray, flood: np.ndarray, dates: list,
+                  cropland: np.ndarray | None = None, cells: int = 5) -> tuple[np.ndarray, np.ndarray]:
+    """Flood cells that were fields being planted with rice, and the images for which that can be told.
+
+    An image can be judged only when another follows 36 to 120 days later. A cell that showed such a crop before it went
+    dark was a standing crop that really went under, and stays a flood. The majority within ``cells`` x ``cells`` decides.
+
+    Checked against Sentinel-2 photographs of the 2026 monsoon. On the Kosi plain (Bihar) this takes out 203 of the
+    218 km² of "flood" of 26 July: bare fields on 25 July, green on 19 August, harvested by 12 November. Around Morigaon
+    (Assam), where the camera saw a real flood in August, it takes out 48 of 243 km², harvested by 26 November. Between
+    11 and 13 dB the first figure moves by 3 km²; the second by 30, so where rice is sown thinly some of it is missed.
+    """
+    from scipy.ndimage import uniform_filter
+
+    def calm(a):  # a 3 x 3 mean that skips gaps: less speckle
+        ok = np.isfinite(a)
+        n = uniform_filter(ok.astype("float32"), 3)
+        return np.where(n > 0.3, uniform_filter(np.where(ok, a, 0).astype("float32"), 3) / np.maximum(n, 1e-3), np.nan)
+
+    t = np.array([np.datetime64(d, "D").astype("int64") for d in dates])
+    hh = np.stack([calm(a) for a in hh_db])
+    stems = np.nan_to_num(hh - np.stack([calm(a) for a in hv_db]), nan=-99) >= RICE_GAP_DB
+    rice, judged = np.zeros_like(flood), np.zeros(len(t), bool)
+    for k in range(len(t)):
+        after = np.flatnonzero((t > t[k]) & (t <= t[k] + RICE_WITHIN))
+        judged[k] = len(after) > 0 and t[after[-1]] - t[k] >= RICE_WAIT
+        if not judged[k] or not flood[k].any():
+            continue
+        grew = np.zeros(flood[k].shape, bool)
+        for j in after:
+            grew |= stems[j] & (np.nan_to_num(hh[j] - hh[k], nan=-99) >= RICE_RISE_DB)
+        grew &= flood[k] & ~stems[:k].any(axis=0)
+        if cropland is not None:
+            grew &= cropland
+        near = uniform_filter(grew.astype("float32"), cells)
+        rice[k] = flood[k] & (near > 1e-6) & (near >= 0.5 * uniform_filter(flood[k].astype("float32"), cells))
+    return rice, judged
+
+
+def ordinary_error(water: np.ndarray, drier: np.ndarray, never_wet: np.ndarray) -> float:
+    """Share of never-wet land that looks like water by mistake on an ordinary image: the worst of the drier ones."""
+    return max((float(w[never_wet].mean()) for w in water[drier]), default=0.0) if never_wet.any() else 0.0
 
 
 def floods(water: np.ndarray, ref: int, permanent: np.ndarray) -> np.ndarray:

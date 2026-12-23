@@ -97,9 +97,10 @@ def show_flood_results(r):
     stt = r.stats
     m = st.columns(5)
     m[0].metric("Flooded at least once", f"{stt.get('flood_max_km2', 0):,.1f} km²")
-    peak = r.dates[r.peak_index] if r.peak_index is not None and stt.get("flood_max_km2") else None
-    m[1].metric(f"Largest flood ({peak:%Y})" if peak else "Largest flood", f"{peak:%d %b}" if peak else "none",
-                help=f"Image with the most flooded land: {peak}" if peak else None)
+    peak = r.dates[r.peak_index] if r.clear else None
+    m[1].metric(f"Largest flood ({peak:%Y})" if peak else "Largest flood", f"{peak:%d %b}" if peak else "none clear",
+                help=f"Image with the most flooded land: {peak}" if peak else "No image shows more water on land than the "
+                     "app finds by mistake on an ordinary day.")
     m[2].metric("People living there", f"{stt['people_max']:,.0f}" if stt.get("people_max") is not None else "n/a",
                 help="From the HRSL population map: where people live, not who was there on the day.")
     m[3].metric("Cropland flooded", f"{stt['cropland_max_ha']:,.0f} ha" if stt.get("cropland_max_ha") is not None
@@ -108,8 +109,8 @@ def show_flood_results(r):
                 help="How well known water and dry land are told apart, on parts of the area not used for training.")
     with st.container(border=True, key="panel_flood_map"):
         st.markdown("#### Map")
-        st.caption("Dark navy = normal rivers and lakes; blue = flooded land (darker = longer); teal = possible water "
-                   "under vegetation. Click a zone for details.")
+        st.caption("Dark navy = normal rivers and lakes; blue = flooded land (darker = longer); yellow = rice fields being "
+                   "planted, not counted as flood; teal = possible water under vegetation. Click a zone for details.")
         show_map(flood_map(r).get_root().render())  # built by the app; values in it are escaped
     if r.zones:
         with st.expander(f"Flood zones ({len(r.zones)}), most people first", expanded=True):
@@ -124,18 +125,21 @@ def show_flood_results(r):
     with tabs[1]:
         if "maps" in fig:
             st.image(fig["maps"]["light"], width="stretch")
-            st.caption("Left: the driest image. Middle: the largest flood; the paler blue is shallow or patchy water, "
-                       "such as rice fields filled for planting. Right: land flooded at least once, by how long it "
-                       "stayed under water.")
+            st.caption("Left: the driest image. Middle: the image with the most flooded land; the paler blue is shallow or "
+                       "patchy water, and yellow is rice fields being planted. Right: land flooded at least once, by how "
+                       "long it stayed under water.")
     with tabs[2]:
         if "timeline" in fig:
             st.image(fig["timeline"]["light"], width="stretch")
         st.dataframe([{"Image": d["date"] + (" (driest)" if i == r.ref_index else ""), "Water (km²)": round(d["water_km2"], 1),
                        "Flood (km²)": round(d["flood_km2"], 1),
                        "of it open water (km²)": None if d["open_km2"] is None else round(d["open_km2"], 1),
+                       "Rice planting (km²)": None if d["rice_km2"] is None else round(d["rice_km2"], 1),
                        "People": None if d["people"] is None else round(d["people"]),
                        "Cropland (ha)": None if d["cropland_ha"] is None else round(d["cropland_ha"])}
                       for i, d in enumerate(r.by_date)], hide_index=True, width="stretch")
+        st.caption("Rice planting is not counted as flood. Where its number is missing, the image is too recent: the young "
+                   "crop shows about five weeks later.")
     with tabs[3]:
         if "check" in fig:
             st.image(fig["check"]["light"], width="stretch")

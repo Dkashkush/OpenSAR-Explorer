@@ -18,6 +18,7 @@ from ..plots import THEMES, _style, to_png  # noqa: E402
 
 NORMAL_WATER = "#0f1c2e"
 FLOODED_VEG = "#2a9d8f"
+RICE = "#e2b93b"  # rice fields being planted: under water, but not a flood
 
 
 class Skip(Exception):
@@ -41,13 +42,17 @@ def maps(r, theme="light"):
     fig, axes = plt.subplots(1, 3, figsize=(15, 4.7), constrained_layout=True)
     _style(fig, axes, t)
     for ax, k, title in ((axes[0], r.ref_index, f"Driest image, {r.dates[r.ref_index]}"),
-                         (axes[1], peak, f"Largest flood, {r.dates[peak]}")):
+                         (axes[1], peak, f"{'Largest flood' if r.clear else 'Most water'}, {r.dates[peak]}")):
         ax.imshow(cube[k], extent=ext, cmap=_grey(t), vmin=lo, vmax=hi, interpolation="nearest")
         shallow = r.flood[k] & ~r.open_water[k] if r.open_water is not None else np.zeros_like(r.water[k])
-        for mask, colour, alpha in ((r.water[k] & ~shallow, "#3d8bfd", 0.55), (shallow, "#8cc4ff", 0.6)):
+        rice = r.rice[k] if r.rice is not None else np.zeros_like(shallow)
+        for mask, colour, alpha in ((r.water[k] & ~shallow & ~rice, "#3d8bfd", 0.55), (shallow, "#8cc4ff", 0.6),
+                                    (rice, RICE, 0.6)):
             ax.imshow(np.where(mask, 1.0, np.nan), extent=ext, vmin=0, vmax=1, alpha=alpha, interpolation="nearest",
                       cmap=LinearSegmentedColormap.from_list("w", [colour, colour]))
-        _map_axes(ax, t, title + (" (pale blue = shallow)" if shallow.any() else " (blue = water)"))
+        parts = ["blue = water"] + (["pale = shallow"] if shallow.sum() > 0.02 * r.flood[k].sum() else []) + (
+            ["yellow = rice planting"] if rice.any() else [])
+        _map_axes(ax, t, f"{title}\n({', '.join(parts)})")
     ax = axes[2]
     ax.imshow(cube[r.ref_index], extent=ext, cmap=_grey(t), vmin=lo, vmax=hi, interpolation="nearest", alpha=0.5)
     normal = r.permanent | r.water[r.ref_index]
@@ -58,6 +63,9 @@ def maps(r, theme="light"):
         ax.imshow(np.where(r.flooded_veg.any(axis=0) & ~r.flood.any(axis=0), 1.0, np.nan), extent=ext,
                   cmap=LinearSegmentedColormap.from_list("v", [FLOODED_VEG, FLOODED_VEG]), vmin=0, vmax=1,
                   interpolation="nearest")
+    rice = r.rice.any(axis=0) & ~r.flood.any(axis=0) & ~normal if r.rice is not None else np.zeros_like(normal)
+    ax.imshow(np.where(rice, 1.0, np.nan), extent=ext, cmap=LinearSegmentedColormap.from_list("r", [RICE, RICE]), vmin=0,
+              vmax=1, interpolation="nearest")
     days = np.where(r.flood.any(axis=0), r.days, np.nan)
     vmax = max(12.0, float(np.nanmax(days)) if np.isfinite(days).any() else 12.0)
     im = ax.imshow(days, extent=ext, cmap=_blues(t), vmin=0, vmax=vmax, interpolation="nearest")
@@ -68,6 +76,8 @@ def maps(r, theme="light"):
                plt.Rectangle((0, 0), 1, 1, color="#2f7be6", label="Flooded land (darker = longer)")]
     if r.flooded_veg is not None and r.flooded_veg.any():
         handles.append(plt.Rectangle((0, 0), 1, 1, color=FLOODED_VEG, label="Possible flooded vegetation"))
+    if rice.any():
+        handles.append(plt.Rectangle((0, 0), 1, 1, color=RICE, label="Rice planting (not a flood)"))
     leg = ax.legend(handles=handles, loc="lower left", fontsize=7, framealpha=0.85)
     leg.get_frame().set_facecolor(t["surface"])
     for txt in leg.get_texts():
@@ -95,18 +105,23 @@ def timeline(r, theme="light"):
         ax.grid(axis="y", color=t["grid"], lw=0.5)
         ax.set_axisbelow(True)
     deep = [d["open_km2"] for d in r.by_date]
+    rice = [d["rice_km2"] or 0.0 for d in r.by_date]
     if all(v is not None for v in deep) and sum(deep) < 0.9 * sum(km2):  # much of it is shallow: show both parts
-        axes[0].bar(dates, deep, width=width, color="#2f7be6", label="open water")
+        axes[0].bar(dates, deep, width=width, color="#2f7be6", label="flood, open water")
         axes[0].bar(dates, [a - b for a, b in zip(km2, deep)], bottom=deep, width=width, color="#a9d2ff",
-                    label="shallow or patchy water, such as rice fields filled for planting")
-        _legend(axes[0], t)
+                    label="flood, shallow or patchy water")
     else:
-        axes[0].bar(dates, km2, width=width, color="#3d8bfd")
-    axes[0].set_ylabel("flooded km²", fontsize=8)
+        axes[0].bar(dates, km2, width=width, color="#3d8bfd", label="flood")
+    if max(rice) > 0:
+        axes[0].bar(dates, rice, bottom=km2, width=width, color=RICE, label="rice fields being planted, not a flood")
+    if max(rice) > 0 or len(axes[0].containers) > 1:
+        _legend(axes[0], t)
+    axes[0].set_ylim(0, 1.15 * max(max(a + b for a, b in zip(km2, rice)), 0.1))
+    axes[0].set_ylabel("km² under water", fontsize=8)
     axes[0].set_title("Flooded land, image by image", fontsize=10, loc="left", color=t["ink"])
     peak = r.peak_index
-    if peak is not None:
-        axes[0].annotate("largest", (dates[peak], km2[peak]), xytext=(0, 4), textcoords="offset points",
+    if peak is not None and r.clear:
+        axes[0].annotate("largest flood", (dates[peak], km2[peak] + rice[peak]), xytext=(0, 4), textcoords="offset points",
                          ha="center", fontsize=7, color=t["ink2"])
     if has_people:
         axes[1].bar(dates, people, width=width, color="#c2410c")

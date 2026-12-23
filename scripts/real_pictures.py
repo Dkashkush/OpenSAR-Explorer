@@ -109,11 +109,12 @@ def flood_maps(out: Path, demo: bool, pack: str = "flood_maps", **kw) -> None:
     p.water()
     p.impacts()
     r = p.result
-    bits = {k: np.packbits(getattr(r, k)) for k in ("water", "flood", "permanent")}
+    bits = {k: np.packbits(getattr(r, k)) for k in ("water", "flood", "rice", "permanent")}
     save(out, pack, **bits, shape=np.array(r.water.shape), hh=q_db(r.hh_db), hv=q_db(r.hv_db),
          occurrence=np.nan_to_num(r.ref["occurrence"], nan=255).astype("uint8"),
          meta=json.dumps(dict(grid=grid_info(r.grid), dates=[str(d) for d in r.dates], ref_index=r.ref_index,
-                              levels=[float(v) for v in r.levels], by_date=r.by_date, stats=r.stats), default=str))
+                              levels=[float(v) for v in r.levels], by_date=r.by_date, stats=r.stats,
+                              judged=[bool(v) for v in r.rice_judged]), default=str))
 
 
 def flood_images(out: Path, demo: bool) -> None:

@@ -12,7 +12,7 @@ on:
       site:
         description: "Floodplain"
         type: choice
-        options: [morigaon_assam, kosi_bihar, majuli_assam, darbhanga_bihar, kuttanad_kerala, custom]
+        options: [morigaon_assam, kosi_river, kosi_bihar, majuli_assam, darbhanga_bihar, kuttanad_kerala, custom]
         default: morigaon_assam
       bbox:
         description: "custom only: 'west south east north'"
@@ -56,7 +56,8 @@ jobs:
           if [ -z "$EARTHDATA_TOKEN" ]; then echo "::error::EARTHDATA_TOKEN secret is not set."; exit 1; fi
           case "$SITE" in
             morigaon_assam)  BBOX="92.10 26.10 92.50 26.40";;
-            kosi_bihar)      BBOX="86.50 25.80 86.90 26.15";;
+            kosi_river)      BBOX="86.28 25.70 86.66 26.06";;  # between its embankments
+            kosi_bihar)      BBOX="86.50 25.80 86.90 26.15";;  # the rice plain east of them
             majuli_assam)    BBOX="93.95 26.85 94.40 27.10";;
             darbhanga_bihar) BBOX="85.80 26.00 86.20 26.30";;
             kuttanad_kerala) BBOX="76.30 9.30 76.55 9.60";;
@@ -111,6 +112,9 @@ jobs:
               out.append("| | |\n|---|---|")
               for k, label, nd in (("flood_max_km2", "Flooded at least once (km²)", 1), ("peak_date", "Largest flood", None),
                                    ("peak_km2", "Largest flood (km²)", 1), ("peak_open_km2", "of it open water (km²)", 1),
+                                   ("error_km2", "Dry land that looks like water by mistake on an ordinary image (km²)", 1),
+                                   ("clear", "Clear flood", None), ("rice_date", "Most rice planting", None),
+                                   ("rice_km2", "Rice planting that day, not counted as flood (km²)", 1),
                                    ("people_max", "People in flooded land", 0),
                                    ("cropland_max_ha", "Cropland flooded (ha)", 0), ("built_max_ha", "Built-up flooded (ha)", 0),
                                    ("flooded_veg_max_km2", "Possible flooded vegetation (km²)", 1),
@@ -121,12 +125,12 @@ jobs:
                   v = st.get(k)
                   out.append(f"| {label} | {v if nd is None else f(v, nd)} |")
               out.append("\n### Image by image\n")
-              out.append("| image | water km² | flood km² | of it open water km² | people | cropland ha | flooded veg km² | level dB | valid |")
-              out.append("|---|---|---|---|---|---|---|---|---|")
+              out.append("| image | water km² | flood km² | of it open water km² | rice planting km² | people | cropland ha | flooded veg km² | level dB | valid |")
+              out.append("|---|---|---|---|---|---|---|---|---|---|")
               for i, d in enumerate(m["by_date"]):
                   lvl = m["water_levels_db"][i] if i < len(m["water_levels_db"]) else None
                   out.append(f"| {d['date']}{' (driest)' if d['date'] == m['driest_image'] else ''} | {f(d['water_km2'])} | "
-                             f"{f(d['flood_km2'])} | {f(d['open_km2'])} | {f(d['people'], 0)} | {f(d['cropland_ha'], 0)} | "
+                             f"{f(d['flood_km2'])} | {f(d['open_km2'])} | {f(d['rice_km2'])} | {f(d['people'], 0)} | {f(d['cropland_ha'], 0)} | "
                              f"{f(d['flooded_veg_km2'])} | {lvl} | {imgs[i]['valid_fraction']} |")
               if m["zones"]:
                   out.append("\n### Largest zones by people (top 15)\n")

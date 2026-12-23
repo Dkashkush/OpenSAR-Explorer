@@ -73,7 +73,10 @@ def test_flood_demo_end_to_end(flood_run):
     rep = Path(r.outputs["report"]).read_text()
     assert "Synthetic demo data" in rep and "Disasters module" in rep and "Pekel" in rep
     peak = r.by_date[r.peak_index]
-    assert peak["open_km2"] > 0.95 * peak["flood_km2"]  # the made-up flood is deep: nothing to say about rice fields
+    assert peak["open_km2"] > 0.95 * peak["flood_km2"]  # the made-up flood is deep
+    assert [d["rice_km2"] is None for d in r.by_date] == [False] * 5 + [True] * 3  # too early to tell on the last three
+    assert 1.7 < r.by_date[1]["rice_km2"] < 2.2 and r.stats["rice_date"] == str(DEMO_DATES[1])  # planted, not flooded
+    assert r.clear and r.stats["error_km2"] < 0.5 and "Rice planting, not counted" in rep
     gj = json.loads(Path(r.outputs["zones_geojson"]).read_text())
     assert gj["features"] and gj["features"][0]["geometry"]["type"] in ("Polygon", "MultiPolygon")
 
@@ -121,22 +124,67 @@ def test_two_frames_of_one_pass_are_joined(tmp_path):
     assert np.isfinite(p.result.hh_db[0]).mean() > 0.9  # both halves present
 
 
+def test_rice_planting_is_told_from_a_flood():
+    """Kosi plain, July 2026: fields filled for planting go as dark as in a flood; the young crop gives them away."""
+    dates = [date(2026, 6, 20) + timedelta(days=12 * k) for k in range(9)]
+    planted, drained, drowned = slice(5, 25), slice(35, 55), slice(65, 85)
+    hh, hv = np.full((9, 90, 40), -9.0), np.full((9, 90, 40), -16.0)
+    for rows, levels in (
+            (planted, [(-11, -19), (-11, -19), (-16, -23), (-16.5, -23.5), (-8.5, -21), (-6, -20), (-4, -19), (-1, -18), (-1, -17)]),
+            (drained, [(-11, -18), (-14, -20.5), (-17, -22), (-17, -22), (-15, -21), (-14, -21), (-11, -19), (-9, -18), (-8, -17)]),
+            (drowned, [(-3, -17), (-2, -17), (-16, -23), (-16, -23), (-9, -19), (-5, -18), (-3, -17), (-2, -17), (-2, -17)])):
+        for k, (a, b) in enumerate(levels):
+            hh[k, rows], hv[k, rows] = a, b
+    rng = np.random.default_rng(3)
+    hh, hv = hh + rng.normal(0, 0.8, hh.shape), hv + rng.normal(0, 0.8, hv.shape)
+    under = W.clean(hh < -12.5)
+    rice, judged = W.rice_planting(hh, hv, under, dates)
+    assert judged.tolist() == [True] * 6 + [False] * 3  # the last three have no image five weeks later
+    assert rice[2:4, planted][under[2:4, planted]].mean() > 0.98
+    assert not rice[:, drained].any() and not rice[:, drowned].any()  # a flood that drained, and one over a standing crop
+    assert not W.rice_planting(hh, hv, under, dates, cropland=np.zeros((90, 40), bool))[0].any()
+    assert not W.rice_planting(hh[:4], hv[:4], under[:4], dates[:4])[1][2:].any()  # just after planting: too early to tell
+
+
+def _result(rows, error_km2, **stats):
+    from types import SimpleNamespace
+
+    from sarcompare.disaster.pipeline import FloodConfig, FloodResult
+
+    keys = ("date", "flood_km2", "open_km2", "rice_km2", "people", "cropland_ha")
+    r = FloodResult(FloodConfig(aoi=list(DEMO_BBOX)), scenes=[SimpleNamespace(date=date.fromisoformat(v[0])) for v in rows],
+                    by_date=[dict(zip(keys, v)) for v in rows], rice=np.zeros((len(rows), 2, 2), bool))
+    r.stats.update(error_km2=error_km2, flood_max_km2=60.0, **stats)
+    return r
+
+
+def test_the_summary_says_when_a_flood_is_not_clear_or_too_recent():
+    from sarcompare.disaster.report import plain_summary
+
+    kosi = _result([("2026-07-26", 12.0, 9.0, 203.0, 700, 1100), ("2026-11-23", 22.1, 1.0, None, 890, 2179)], 19.0,
+                   rice_date="2026-07-26", rice_km2=203.0)
+    text = [t for _, t in plain_summary(kosi)]
+    assert not kosi.clear and text[0].startswith("No clear flood") and "22.1 km²" in text[0] and "19 km²" in text[0]
+    assert "203 km² of fields" in text[1] and not any("Largest flood" in t for t in text)
+    new = _result([("2026-07-14", 80.0, 40.0, None, 5000, 7900), ("2026-07-26", 5.0, 5.0, None, 10, 400)], 6.0)
+    text = " ".join(t for _, t in plain_summary(new))
+    assert new.clear and "Largest flood on 2026-07-14: 80.0 km²" in text and "too recent to tell a flood from rice" in text
+    assert "About 40 km² of the flood is as dark as open water" in text
+
+
 def test_shallow_water_is_told_from_open_water():
-    """Morigaon, July 2026: half of the land under water was rice land at planting time, brighter than the river."""
-    from sarcompare.disaster.pipeline import shallow_text
+    """Flood water beside the river is as dark as the river; shallow or patchy water is brighter."""
     from sarcompare.disaster.water import open_water
 
     rng = np.random.default_rng(1)
     img = np.full((60, 60), -8.0)
-    img[:10], img[10:25], img[25:40] = -19.0, -18.0, -14.0  # river, flood beside it, planted fields
+    img[:10], img[10:25], img[25:40] = -19.0, -18.0, -14.0  # river, flood beside it, shallow water
     img += rng.normal(0, 0.6, img.shape)
     river, flood = np.zeros((60, 60), bool), np.zeros((60, 60), bool)
     river[:10], flood[10:40] = True, True
     got = open_water(img[None], (river | flood)[None], flood[None], river)[0]
     assert got[10:25].mean() > 0.97 and got[25:40].mean() < 0.03 and not got[:10].any() and not got[40:].any()
     assert open_water(img[None], flood[None], flood[None], np.zeros_like(river)) is None  # no river to compare with
-    assert "129 km²" in shallow_text({"flood_km2": 242.8, "open_km2": 129.3})
-    assert shallow_text({"flood_km2": 75.0, "open_km2": 74.0}) == shallow_text({"flood_km2": 5, "open_km2": None}) == ""
 
 
 def test_token_is_never_written():

@@ -11,23 +11,26 @@ from ..biomass.report import _md, _notes_html
 from ..notes import GOOD, INFO, WARN
 from ..report import CSS, LEVEL_LABEL, _img
 from . import reference as R
+from . import water as W
 
 
 def plain_summary(r) -> list[tuple[str, str]]:
-    from .pipeline import shallow_text
+    from .pipeline import unclear_text, water_texts
 
     out: list[tuple[str, str]] = []
     st, dates = r.stats, r.dates
     if r.synthetic:
         out.append((INFO, "This is the synthetic demo: a made-up river floodplain written in the real NISAR file "
                           "format."))
-    if st.get("flood_max_km2"):
+    if st.get("flood_max_km2") and not r.clear:
+        out.append((GOOD, unclear_text(r)))
+        out += [(INFO, t) for t in water_texts(r)]
+    elif st.get("flood_max_km2"):
         pk = r.by_date[r.peak_index]
         people = f", home to about **{pk['people']:,.0f} people**" if pk.get("people") is not None else ""
         out.append((WARN, f"**Largest flood on {dates[r.peak_index]}: {pk['flood_km2']:,.1f} km² of land under "
                           f"water**{people}."))
-        if shallow_text(pk):
-            out.append((INFO, shallow_text(pk)))
+        out += [(INFO, t) for t in water_texts(r)]
         extra = []
         if st.get("cropland_max_ha"):
             extra.append(f"{st['cropland_max_ha']:,.0f} ha of cropland")
@@ -44,6 +47,7 @@ def plain_summary(r) -> list[tuple[str, str]]:
     else:
         out.append((GOOD, f"No flooding was found between {dates[0]} and {dates[-1]} beyond the normal rivers and "
                           "lakes."))
+        out += [(INFO, t) for t in (water_texts(r) if r.by_date else [])]
     if st.get("flooded_veg_max_km2"):
         out.append((INFO, f"NISAR also sees possible water under trees or tall crops on up to "
                           f"{st['flooded_veg_max_km2']:,.1f} km² (L-band radar can; most satellites cannot)."))
@@ -66,7 +70,9 @@ def build_report(r) -> str:
     if st.get("flood_max_km2") is not None:
         tiles.append((f"{st['flood_max_km2']:,.1f} km²", "Flooded at least once"))
     if st.get("peak_date"):
-        tiles.append((st["peak_date"], "Largest flood"))
+        tiles.append((st["peak_date"], "Largest flood") if r.clear else ("none", "Clear flood"))
+    if st.get("rice_km2"):
+        tiles.append((f"{st['rice_km2']:,.0f} km²", "Rice planting, not counted"))
     if st.get("people_max") is not None:
         tiles.append((f"{st['people_max']:,.0f}", "People living in flooded land"))
     if st.get("cropland_max_ha") is not None:
@@ -83,11 +89,13 @@ def build_report(r) -> str:
 
     rows = "".join(
         f"<tr><td>{e(d['date'])}{' (driest)' if i == r.ref_index else ''}</td><td>{num(d['water_km2'], 1)}</td>"
-        f"<td>{num(d['flood_km2'], 1)}</td><td>{num(d['open_km2'], 1)}</td><td>{num(d['people'])}</td><td>{num(d['cropland_ha'])}</td>"
+        f"<td>{num(d['flood_km2'], 1)}</td><td>{num(d['open_km2'], 1)}</td>"
+        f"<td>{'too early to tell' if d['rice_km2'] is None else num(d['rice_km2'], 1)}</td>"
+        f"<td>{num(d['people'])}</td><td>{num(d['cropland_ha'])}</td>"
         f"<td>{'' if r.levels is None else num(float(r.levels[i]), 1)}</td></tr>"
         for i, d in enumerate(r.by_date))
-    by_date = ('<div class="scroll"><table><thead><tr><th>Image</th><th>Water (km²)</th><th>Flood (km²)</th><th>of it open water (km²)</th>'
-               "<th>People in flooded land</th><th>Cropland flooded (ha)</th><th>Water level (dB)</th></tr></thead>"
+    by_date = ('<div class="scroll"><table><thead><tr><th>Image</th><th>Water (km²)</th><th>Flood (km²)</th>'
+               "<th>of it open water (km²)</th><th>Rice planting, not counted (km²)</th><th>People in flooded land</th><th>Cropland flooded (ha)</th><th>Water level (dB)</th></tr></thead>"
                f"<tbody>{rows}</tbody></table></div>")
     zrows = "".join(f"<tr><td>{z.id}</td><td>{z.area_ha:,.0f}</td><td>{z.lat:.4f}, {z.lon:.4f}</td><td>{z.first} → "
                     f"{z.last}</td><td>{z.days:.0f}</td><td>{z.people:,.0f}</td><td>{z.cropland_ha:,.0f}</td>"
@@ -114,7 +122,11 @@ def build_report(r) -> str:
         "co-polarised (HH) image. For every image, the level separating water from land is learned over the area "
         "itself, from places the JRC Global Surface Water record shows as almost always water and places it never "
         "saw wet, on 70 % of the area (2 km blocks); the other 30 % checks it. A flood is water that is not there on "
-        "the driest image of the period and is not permanent water. Under trees and tall crops, water makes L-band "
+        "the driest image of the period and is not permanent water. Farmers also fill rice fields with water for "
+        "planting. Those fields are told apart by the images that follow (36 to 120 days later): the young crop's upright "
+        f"stems stand in water, so HH rises at least {W.RICE_RISE_DB:g} dB and ends up at least {W.RICE_GAP_DB:g} dB above HV, "
+        "which a drained field does not do. They are counted apart, unless the crop already stood there before the water "
+        "came. Under trees and tall crops, water makes L-band "
         "radar brighter instead (the wave bounces off the water and the stems); a rise of at least "
         f"{cfg.rise_db:g} dB (and at least 2 dB more than the cross-polarised signal, which crop growth also raises) "
         "in forest, wetland and mangrove near open water is reported as possible flooded vegetation; cropland is left "

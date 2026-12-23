@@ -165,7 +165,8 @@ def cmd_flood(args) -> int:
     for i, d in enumerate(r.by_date):
         people = "" if d["people"] is None else f", {d['people']:,.0f} people"
         print(f"  {d['date']}{' (driest)' if i == r.ref_index else ''}: water {d['water_km2']:,.1f} km², "
-              f"flood {d['flood_km2']:,.1f} km²{people}")
+              f"flood {d['flood_km2']:,.1f} km²{people}"
+              + (f", rice planting {d['rice_km2']:,.1f} km²" if d["rice_km2"] else ""))
     print(f"\nReport: {r.outputs.get('report')}")
     return 0
 

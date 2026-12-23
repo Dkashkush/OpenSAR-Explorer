@@ -815,8 +815,9 @@ def page_learn():
             "\n\n- **Flood** = water that is not there on the driest image of the period and is not a permanent river "
             "or lake. On a floodplain this includes the seasonal spreading of the river.\n"
             "- **Rice fields** are filled with water for planting, in India mostly from June to August, and look like a "
-            "flood. The app shows separately how much of the water is open (as dark as the rivers) and how much is "
-            "shallow or patchy, as rice fields usually are.\n"
+            "flood. The images that follow give them away: the young crop's upright stems stand in water and send the "
+            "wave straight back, so within weeks the HH echo rises far above HV. A drained field does not do that. The "
+            "app counts these fields apart, once an image from about five weeks later exists.\n"
             "- **Under trees and tall crops** the L-band wave bounces off the water and the stems, so flooded "
             "vegetation looks **brighter**; the app marks it as possible flooded vegetation.\n"
             "- **People affected** come from a population map (where people live), so they are an estimate of "
@@ -954,10 +955,12 @@ def page_help():
             "the period and is not a permanent river or lake. It checks itself on 30 % of the area it did not learn "
             "from, and counts people (HRSL map), cropland and built-up land (ESA WorldCover) in the flooded area."),
         "Is all the flooded land really a flood?": (
-            "Not always. Farmers fill rice fields with water for planting, in India mostly from June to August, and a "
-            "radar image cannot tell those from a flood. The app shows how much of the water is as dark as the rivers "
-            "(open water) and how much is shallow or patchy, as rice fields usually are. If land floods every year at "
-            "planting time and is green two months later, it is probably rice."),
+            "Not always. Farmers fill rice fields with water for planting, in India mostly from June to August, and one "
+            "radar image cannot tell those from a flood. Later images can: a young rice crop has an echo of its own. The "
+            "app finds those fields and leaves them out, but only when an image from about five weeks later exists, and "
+            "it may miss some where rice is sown thinly. In July 2026 it took 203 of 218 km² on the Kosi plain in Bihar "
+            "for rice planting, and photographs agree. For a flood of the last few weeks, compare with a photograph or "
+            "with local reports."),
         "Can it warn me about a flood?": (
             "No. Satellites pass every few days, so the maps show where water was at each pass, after the fact. Flood "
             "warnings come from the India Meteorological Department (IMD), the Central Water Commission (CWC) and "

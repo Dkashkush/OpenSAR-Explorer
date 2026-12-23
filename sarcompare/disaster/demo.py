@@ -6,7 +6,9 @@ synthetic: not a real place.
 A meandering river crosses farmland with villages; forest to the north, grassland to the south. The monsoon flood
 rises on the third image, peaks on the fourth and fifth (reaching a village and land that rarely floods, and
 standing under the riverside forest), recedes on the sixth and is gone by the last image. On the sixth image wind
-roughens the water, which brightens it.
+roughens the water, which brightens it. A look-alike must not be reported: well away from the river, farmers fill rice
+fields with water on the second image and plant them, and the young crop's stems then brighten HH far above HV (the real
+lesson from the Kosi plain in July 2026).
 """
 
 from __future__ import annotations
@@ -21,10 +23,11 @@ from pyproj import Transformer
 from ..biomass.demo import _geo_grid, _write_tif, write_gcov_h5
 
 DEMO_BBOX = (91.70, 26.15, 91.84, 26.27)
-DEMO_VERSION = "1"
+DEMO_VERSION = "2"
 DEMO_DATES = [date(2026, 6, 20) + timedelta(days=12 * k) for k in range(8)]
 FLOOD_REACH_M = [0, 0, 1500, 3000, 3000, 1500, 0, 0]  # how far from the river the water reaches, per image
 PEAK = 3
+PADDY_DB = [(-10, -17), (-19, -26), (-18, -25), (-12, -21), (-7, -20), (-3, -18), (-1.5, -17), (-1, -16.5)]  # HH, HV per image
 CRS = "EPSG:32646"
 
 
@@ -58,9 +61,10 @@ class FloodScene:
         forest = (forest_strip | upland_forest) & ~village
         grass = (d < -4500) & ~village
         crop = ~(river | village | forest | grass)
+        paddy = crop & (d < -3300) & (d > -4100) & (u > 1500) & (u < 4000)  # beyond the reach of the flood
         seasonal = (np.abs(d) < 2500) & ~river  # floods most years (JRC 10-75 %)
         return dict(river=river, village=village, forest=forest, forest_strip=forest_strip & ~village, grass=grass,
-                    crop=crop, seasonal=seasonal)
+                    crop=crop, paddy=paddy, seasonal=seasonal)
 
     def backscatter(self, x, y, k: int, rng) -> tuple[np.ndarray, np.ndarray]:
         """HH and HV (linear power) on image ``k``, with speckle."""
@@ -68,6 +72,7 @@ class FloodScene:
         d = np.abs(self.distance(x, y))
         db_hh = np.select([m["village"], m["forest"], m["grass"]], [0.0, -7.0, -11.0], -8.0)
         db_hv = np.select([m["village"], m["forest"], m["grass"]], [-8.0, -11.0, -18.0], -15.0)
+        db_hh, db_hv = (np.where(m["paddy"], v, a) for v, a in zip(PADDY_DB[k], (db_hh, db_hv)))
         wet = m["river"] | ((d < FLOOD_REACH_M[k]) & ~m["forest"] & ~m["village"] if FLOOD_REACH_M[k] else m["river"])
         if FLOOD_REACH_M[k] >= 3000:
             wet |= m["village"] & (d < 3000) & (d > 2000)  # the low part of a village goes under

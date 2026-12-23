@@ -18,7 +18,8 @@ import numpy as np
 from sarcompare.demos import DEMOS, run_demo
 
 SIZE = (1200, 900)
-FLOOD, RIVER, TREES, RED, AMBER, OLD = "#2484e2", "#1c4f96", "#2c9c8c", "#d4401a", "#f0a63a", "#7d6bb0"
+FLOOD, RIVER, TREES, PADDY, RED, AMBER, OLD = ("#2484e2", "#1c4f96", "#2c9c8c", "#e2b93b", "#d4401a", "#f0a63a",
+                                               "#7d6bb0")
 
 
 def rgb(colour: str) -> np.ndarray:
@@ -53,6 +54,7 @@ def flood(r) -> np.ndarray:
     paint(img, np.nan_to_num(r.ref["population"]) > 1, "#f7ead6")
     paint(img, np.nan_to_num(r.hh_db[r.ref_index]) > -7.5, "#b9cdb0", 0.8)
     paint(img, r.flooded_veg[k], TREES)
+    paint(img, r.rice.any(axis=0), PADDY)
     paint(img, r.water[k], FLOOD)
     paint(img, r.permanent | r.water[r.ref_index], RIVER)
     return img + grain(r.water[k].shape)

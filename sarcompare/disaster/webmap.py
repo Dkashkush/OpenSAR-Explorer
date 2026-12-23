@@ -13,12 +13,12 @@ from matplotlib.colors import LinearSegmentedColormap
 from ..biomass.webmap import _overlay
 from ..maps import _base, _keep_fitted, _zoom_for
 from ..plots import THEMES
-from .figures import FLOODED_VEG, NORMAL_WATER, _blues
+from .figures import FLOODED_VEG, NORMAL_WATER, RICE, _blues
 
-# Flood-prone places in India (NISAR GCOV coverage of the 2026 monsoon confirmed for Morigaon and the Kosi, Nov 2026).
+# Flood-prone places in India (NISAR GCOV coverage of the 2026 monsoon confirmed for Morigaon and the Kosi).
 FLOOD_PLACES = {
     "Morigaon, Assam: Brahmaputra floodplain": (92.10, 26.10, 92.50, 26.40),
-    "Kosi floodplain, Bihar (Saharsa–Supaul)": (86.50, 25.80, 86.90, 26.15),
+    "Kosi, Bihar: the river between its embankments": (86.28, 25.70, 86.66, 26.06),
     "Majuli, Assam: river island in the Brahmaputra": (93.95, 26.85, 94.40, 27.10),
     "Darbhanga, Bihar: Bagmati and Kamla floodplain": (85.80, 26.00, 86.20, 26.30),
     "Kuttanad, Kerala: below-sea-level backwaters": (76.30, 9.30, 76.55, 9.60),
@@ -43,6 +43,11 @@ def flood_map(r) -> folium.Map:
         url, bounds = _overlay(r.grid, veg, one(FLOODED_VEG), 0, 1, alpha=0.75)
         folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Possible flooded vegetation", show=True,
                                           interactive=False, zindex=2).add_to(m)
+    if r.rice is not None and r.rice.any():
+        fields = np.where(r.rice.any(axis=0) & ~r.flood.any(axis=0) & (normal == 0), 1.0, np.nan)
+        url, bounds = _overlay(r.grid, fields, one(RICE), 0, 1, alpha=0.75)
+        folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Rice fields being planted (not a flood)", show=True,
+                                          interactive=False, zindex=2).add_to(m)
     days = np.where(r.flood.any(axis=0), r.days, np.nan)
     if np.isfinite(days).any():
         vmax = max(12.0, float(np.nanmax(days)))
@@ -51,13 +56,13 @@ def flood_map(r) -> folium.Map:
                                           interactive=False, zindex=3).add_to(m)
     if r.peak_index is not None:
         k = r.peak_index
-        depth = np.where(r.water[k], 1.0, np.nan)
+        depth = np.where(r.water[k] if r.rice is None else r.water[k] & ~r.rice[k], 1.0, np.nan)
         if r.open_water is not None:
             depth[r.flood[k] & ~r.open_water[k]] = 0.0
         blues = LinearSegmentedColormap.from_list("depth", ["#8cc4ff", "#2f7be6"])
         url, bounds = _overlay(r.grid, depth, blues, 0, 1, alpha=0.7)
         folium.raster_layers.ImageOverlay(url, bounds=bounds,
-                                          name=f"All water on {r.dates[k]}, the largest flood (pale = shallow or patchy)",
+                                          name=f"Water on {r.dates[k]}, the most of the period (pale = shallow)",
                                           show=False, interactive=False, zindex=4).add_to(m)
     folium.Rectangle([[s, w], [n, e]], color="#1f2933", weight=2, fill=False, tooltip="Analysis area").add_to(m)
     gj = zones_geojson(r)
