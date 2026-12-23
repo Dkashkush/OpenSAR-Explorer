@@ -26,6 +26,7 @@ STAGES = {"search": "Finding satellite data", "download": "Downloading", "load":
           "figures": "Drawing maps", "report": "Writing the report"}
 UPLOADS = Path("data/uploads")
 REPO = "https://github.com/Dkashkush/OpenSAR-Explorer"
+WEBSITE = "https://dkashkush.github.io/OpenSAR-Explorer/"
 NISAR_LAUNCH = date(2025, 7, 30)
 
 
@@ -124,6 +125,7 @@ def footer():
         "from the Copernicus DEM (ESA); earthquakes from the USGS catalogue; base maps © "
         "OpenStreetMap contributors and Esri.</p></div>"
         "<div><h5>About</h5><ul>"
+        f'<li><a href="{WEBSITE}" target="_blank">Project website</a></li>'
         f'<li><a href="{REPO}/blob/HEAD/TERMS.md" target="_blank">Terms of use</a></li>'
         f'<li><a href="{REPO}/blob/HEAD/PRIVACY.md" target="_blank">Privacy</a></li>'
         f'<li><a href="{REPO}/blob/HEAD/LICENSE" target="_blank">Licence</a></li>'
