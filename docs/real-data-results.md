@@ -232,10 +232,11 @@ other 30 % (2 km blocks), on the drier images where never-wet land should really
 |---|---|---|
 | NISAR images | 13, track 91 D, Jun 20 – Nov 23 | 13, track 98 A (frames 14 + 15 joined), Jun 20 – Nov 23 |
 | Driest image (reference) | Nov 23 | Oct 30 |
-| Largest flood | **Jul 26: 242.8 km²** | **Jul 26: 217.9 km²** (175.2 km² on Jul 14) |
-| Flooded at least once | 330.8 km² in 758 zones of 5 ha or more | 294.7 km² in 1,068 zones |
-| People living in land flooded at least once (HRSL) | 12,040 (9,026 at the peak; 935,916 in the area) | 13,612 (7,807 at the peak; 2.45 million in the area) |
-| Cropland flooded (ESA WorldCover) | 32,350 ha | 28,998 ha |
+| Most land under water | **Jul 26: 242.8 km²** | **Jul 26: 217.9 km²** (175.2 km² on Jul 14) |
+| of it open water, as dark as the rivers | 127.7 km² | 143.6 km² (85.9 km² on Jul 14) |
+| Land under water at least once | 330.8 km² in 758 zones of 5 ha or more | 294.7 km² in 1,068 zones |
+| People living on land under water at least once (HRSL) | 12,040 (9,026 at the peak; 935,916 in the area) | 13,612 (7,807 at the peak; 2.45 million in the area) |
+| Cropland under water at least once (ESA WorldCover) | 32,350 ha | 28,998 ha |
 | Known water found / dry land called water (held out) | 96 % / 1.9 % | 58 % / 3.1 % |
 | Water vs land contrast (HH) | 11.2 dB | 10.5 dB |
 
@@ -245,6 +246,13 @@ and is back in its channels by 19 August. The Kosi's lower "known water found" i
 not a miss: the braided river's channels move, so in the dry season much of what the JRC record calls water
 (occurrence ≥ 60 %) is sand bar. In both areas most flooded land "floods rarely" in the JRC record; that record is
 built from Landsat, which seldom sees through monsoon cloud, so it undercounts monsoon floods (the app now says so).
+
+**Not all of it was a flood.** On 26 July only 128 of Morigaon's 243 km² was open water, about as dark as the rivers. The
+other 115 km² was shallow or patchy, and most of it was rice land at planting time: after July its echo rose pass by pass
+until October (HH from −14.5 to −7.0 dB), and photographs show it getting green by mid-September (median vegetation index
+0.47 on 13 August, 0.74 on 14 September, 0.78 on 12 October) and harvested in November (0.36 on 26 November). Farmers fill
+rice fields with water for planting, and a radar image cannot tell those from a flood. Even much of the open water stood
+on land that grew rice afterwards. The app now gives both numbers for every image, and says "land under water".
 
 #### Checked by camera: Morigaon against Sentinel-2
 
@@ -269,35 +277,56 @@ on 13 August, the two agreed:
 
 From October the camera counts 25-50 km² more. Channels and wet fields narrower than the radar map's 40 m cells are the
 likely reason, but this has not been checked. Three clear-looking dates (26 June, 17 October, 6 November) are left out: a
-thin haze over the whole scene makes dry land read as water. The areas are compared, not yet the maps cell by cell.
+thin haze over the whole scene makes dry land read as water.
+
+**Cell by cell** (`scripts/compare_camera.py`, on the app's 40 m cells, only ground the camera could see):
+
+| Camera date, NISAR date | Ground seen | Under water: camera, NISAR | NISAR's water confirmed in the same cell | ... within one cell |
+|---|---|---|---|---|
+| 13 Aug, 19 Aug | 1,223 km² | 22 %, 18 % | 62 % | 83 % |
+| 14 Sep, 12 Sep | 1,018 km² | 13 %, 12 % | 63 % | 79 % |
+| 22 Sep, 24 Sep | 1,157 km² | 11 %, 8 % | 69 % | 79 % |
+| 12 Oct, 6 Oct | 1,333 km² | 8 %, 5 % | 67 % | 82 % |
+| 27 Oct, 30 Oct | 1,312 km² | 7 %, 4 % | 65 % | 76 % |
+| 13 Nov, 11 Nov | 1,344 km² | 7 %, 4 % | 62 % | 72 % |
+| 26 Nov, 23 Nov | 1,257 km² | 7 %, 4 % | 54 % | 69 % |
+
+So the amount of water is right in August and September, and its place is right to about one cell. Single cells at the edges
+are not reliable.
+
+The peak itself has no photograph to check it. The camera glimpsed 96 km² on 29 July, three days later, but through haze:
+depending on where the line between water and land is drawn, 20 to 50 % of that ground reads as water (NISAR: 31 %), which
+settles nothing.
 
 ### Landslides: Kullu (Himachal Pradesh) and Wayanad (Kerala), whole monsoon
 
-The first images of June against the last of the period (mid-October to late November): all of the 2026 monsoon's
-slides. 40 m cells, vegetated slopes steeper than 15° (Copernicus DEM), HV drop of at least 3 dB measured against
-the typical change within about 1.5 km, patches of at least 1 ha. These runs still used the first rule, which checked
-grass and shrub slopes as well as forest.
+The first images of June against the last ones up to mid-November: all of the 2026 monsoon's slides. 40 m cells, forested
+slopes steeper than 15° (Copernicus DEM), HV drop of at least 3 dB measured against the typical change within about
+1.5 km, patches of at least 1 ha. Run in December 2026.
 
 | | Kullu (Beas valley) | Wayanad (Mundakkai–Chooralmala hills) |
 |---|---|---|
-| NISAR images | track 55 A: 2 before (Jun 18, 30), 4 after (Oct 16 – Nov 21) | track 12 A (frames 7 + 8): 1 before (Jun 27), 4 after (Oct 13 – Nov 18) |
-| Vegetated steep slopes checked | 600.5 km² | 99.5 km² |
-| Possible scars | 17, 39.5 ha: **not landslides** (13 of 17 checked, see below) | none |
-| No-event check (false alarms to expect) | 0.02 % of slopes, about 9.8 ha | 0 % |
-| Signal vs noise | **4.0×** | (nothing found, nothing expected) |
+| NISAR images | track 55 A: 2 before (Jun 18, 30), 4 after (Oct 4 – Nov 9) | track 12 A (frames 7 + 8): 1 before (Jun 27), 4 after (Nov 6 – Dec 12) |
+| Forested steep slopes checked | 371.6 km² | 92.6 km² |
+| Steep grass, shrub, crop or bare slopes, not checked | 240.5 km² | 7.1 km² |
+| Possible scars | 1 of 1.1 ha at 3,663 m, marked "snow or frost?"; **photographs show the forest still standing** | **none** |
+| No-event check (false alarms to expect) | 0 % of slopes | 0 % |
 
-**The Kullu "scars" were not landslides.** Thirteen of the 17, including the largest (12 ha on a 40° slope at
-31.780 N, 77.238 E), were compared with Sentinel-2 photographs from before and after the monsoon. All 13 are open grass
-slopes that turned greener, like the land around them (vegetation index inside the outlines from about 0.33-0.70 to
-0.65-0.86); no scar is visible in any. The signal of 4 times the noise did not reveal this: the no-event check compares
-images of the same season, while the run compared June with October and November, when the grass of a whole slope has
-changed. So the tool now checks only slopes that were forested before (at least half tree cover in ESA WorldCover, and
-HV of at least −16 dB): the trunks and branches NISAR sees there do not come and go with the season. Kullu has to be run
-again with the new rule before anything can be said about its landslides.
+So no landslide of 1 ha or more was found on the forested slopes of either area. On Kullu's 240 km² of open slopes the app
+cannot say. The bare track of Wayanad's July 2024 slide is still visible from space, in photographs and in NISAR's HV
+image, and was correctly not reported as new.
 
-Wayanad's result stands: no new scar on 99.5 km² of slopes, a wider set than the forested slopes checked now. The bare
-track of the July 2024 slide is still visible from space and was, correctly, not reported as new. A descending pass over
-Wayanad (track 77) covered only about 17 % of the area with valid data, so the ascending run is the one reported.
+**It took three runs to get Kullu right**, each checked against Sentinel-2 photographs:
+
+1. *November, all vegetated slopes: 17 "scars", 39.5 ha, 4 times the noise.* Thirteen of them, including the largest
+   (12 ha at 31.780 N, 77.238 E), were compared with photographs. All 13 are open grass slopes that turned greener, like
+   the land around them (vegetation index from about 0.33-0.70 to 0.65-0.86), with no scar. The no-event check did not
+   reveal this, because it compares images of the same season. Since then only slopes that were forested before are
+   checked (at least half tree cover in ESA WorldCover, and HV of at least −16 dB).
+2. *December, forest only: 4 spots, 6.1 ha, all above 2,700 m.* The trees are still standing in photographs of
+   20 September, 2 October and 24 November. The "after" images were from 9 November to 15 December, and frozen trees echo
+   weaker. Since then a whole monsoon is judged on images up to 15 November.
+3. *The run in the table above: 1 spot*, one of those four.
 
 ### Earthquake: M7.0, eastern Tibet, 22 October 2026
 
@@ -348,10 +377,12 @@ first landslide rule took for 3,216 scars; drops are now measured against the ch
 | The shortest interferogram across the earthquake covered 1 % of the area | Pairs ranked by coverage; frames of a pass joined |
 | Joined frames each warned "only 2 % valid" | Coverage judged on the joined image |
 | Grass slopes turning green after the rain were reported as 17 landslides (Kullu); photographs of 13 showed no scar | Only slopes that were forested before are checked; the others are counted as "not checked" |
+| Frozen forest in November and December passed for four small scars (Kullu) | A whole monsoon is judged on images up to 15 November; in winter, spots above 2,000 m are marked "snow or frost?" |
+| Rice fields filled for planting were counted as flood (Morigaon, half of the July peak) | Every flood is split into open water and shallow or patchy water, and the text says why |
 
 ## Still to do
 
-- Run Kullu again with the forest-only rule, and compare Morigaon's flood maps with the photographs cell by cell.
+- Tell rice fields from floods by what they do next: rice land turns green within two months.
 - Fit the rate as a trend through all dates (time-series velocity), not only end minus start. That averages
   the atmosphere of every date and should cut the noise substantially.
 - Read incidence angles from OPERA's DISP-S1-STATIC product (38° is assumed now; about 5% scale error).

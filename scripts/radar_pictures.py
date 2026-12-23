@@ -19,6 +19,7 @@ import numpy as np
 from camera_pictures import MORIGAON, OPENING, PLATES, Frame, save
 
 PEAK = "2026-07-26"
+NO_DATA = np.array([222, 226, 228], "float32")[:, None, None]
 
 
 def decibels(v: np.ndarray) -> np.ndarray:
@@ -113,7 +114,7 @@ def quake(packs: Path, out: Path) -> None:
                (42, "#8f1f12"))
     img += (255 - img) * 0.55 * np.nan_to_num(line)
     img *= 0.5 + 0.5 * np.clip(np.nan_to_num(coh), 0, 1)  # steep slopes and rivers keep less of the signal: the relief shows
-    show(np.where(np.nan_to_num(seen) > 0.5, img, np.array([222, 226, 228], "float32")[:, None, None]), "earthquakes", out)
+    show(np.where(np.nan_to_num(seen) > 0.5, img, NO_DATA), "earthquakes", out)
 
 
 def motion(packs: Path, out: Path) -> None:
@@ -122,7 +123,7 @@ def motion(packs: Path, out: Path) -> None:
     mm = np.where(z["nisar"] == -32768, np.nan, z["nisar"]).astype("float32")
     v = onto(mm, json.loads(str(z["meta"]))["grid"], plate("ground_motion"), "bilinear")
     img = ramp(v, (-330, "#5c0f0c"), (-230, "#b8361a"), (-120, "#ee9a63"), (-35, "#f8e3cf"), (15, "#f1f4f4"), (80, "#b9d6ec"))
-    show(np.where(np.isfinite(v), img, np.array([206, 211, 213], "float32")[:, None, None]), "ground_motion", out)
+    show(np.where(np.isfinite(v), img, NO_DATA), "ground_motion", out)
 
 
 def forest(packs: Path, out: Path) -> None:
@@ -148,10 +149,15 @@ def kosi(packs: Path, out: Path) -> None:
 
 def wayanad(packs: Path, out: Path) -> None:
     """The hills of Wayanad in NISAR's forest signal: the bare track of the July 2024 landslide stays dark."""
+    from scipy.ndimage import gaussian_filter
+
     z = np.load(packs / "wayanad_hv.npz")
-    v = onto(decibels(z["hv"]), json.loads(str(z["meta"]))["grid"], plate("landslides"), "cubic")
-    show(ramp(v, (-24, "#1b1510"), (-18, "#6b5138"), (-14.5, "#b59a63"), (-12, "#7f9f62"), (-10, "#3f7a4d"), (-7, "#1d4a33")),
-         "landslides", out)
+    v = onto(decibels(z["hv"]), json.loads(str(z["meta"]))["grid"], plate("landslides"), "bilinear")
+    seen = np.isfinite(v)  # the pass ends just west of the hills, and cliffs hide ground from the radar
+    v = gaussian_filter(np.where(seen, v, -11), 1.6)
+    img = ramp(v, (-20, "#5b3921"), (-16.5, "#ab7747"), (-14, "#e0c592"), (-12.2, "#a6bf80"), (-10.9, "#5d9a64"),
+               (-9.4, "#2e6d49"), (-7, "#173f2c"))
+    show(np.where(seen, img, NO_DATA), "landslides", out)
 
 
 PICTURES = {"flood": flood, "kosi": kosi, "wayanad": wayanad, "quake": quake, "motion": motion, "forest": forest}

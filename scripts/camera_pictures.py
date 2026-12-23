@@ -10,7 +10,7 @@ AWS, only the part over each place. Credit: "Contains modified Copernicus Sentin
     python scripts/camera_pictures.py --log camera.json     # what the camera saw of Morigaon, pass by pass
 
 The colours are the red, green and blue bands put through one tone curve that keeps the texture of cloud and snow.
-Nothing is added or taken away, except the blue over water on the flood picture, which `water` measures.
+Nothing is added or taken away. NISAR's own pictures of the same frames come from radar_pictures.py.
 
 "Ground seen" is the share of the place that Sentinel-2's own scene classification marks as neither cloud, thin
 cirrus nor cloud shadow, counted over the place itself and not over the whole 110 km tile.
@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from pathlib import Path
@@ -32,8 +33,8 @@ GDAL = dict(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTE
             GDAL_HTTP_MAX_RETRY="3")
 MORIGAON = (92.10, 26.10, 92.50, 26.40)  # the box of the recorded flood run
 SEASON = ("2026-06-01", "2026-12-01")
-CLOUDY_DAY = "2026-07-14"  # the camera and NISAR passed on the same day
-CLEAR_DAY, DRY_DAY = "2026-08-13", "2026-11-13"  # the first clear sky after the flood's peak; the dry season
+CLOUDY_DAY = "2026-07-24"  # two days before NISAR's image of the flood at its peak: no clear ground anywhere
+DRY_DAY = "2026-11-13"
 OPENING = (0.0, 0.62, 0.311, 0.807)  # the part of the box on the opening picture (west, east, north, south edges, 0-1)
 BAND = (0.44, 0.74)  # the rows of the box on the picture made of every pass of the season
 # name: (west, south, east, north), date (the clearest complete image of its period), metres per pixel, brightness
@@ -41,9 +42,10 @@ PLATES = {
     "floods": ((86.500, 25.990, 86.740, 26.134), "2026-10-23", 18, 1.65),
     "landslides": ((76.098, 11.450, 76.202, 11.520), "2026-12-01", 10, 2.00),
     "earthquakes": ((93.465, 32.155, 94.225, 32.640), "2026-10-27", 60, 0.95),
-    "ground_motion": ((-99.120, 19.395, -98.955, 19.505), "2025-11-01", 14, 1.40),
-    "forests": ((95.575, 27.228, 95.791, 27.362), "2026-10-18", 17, 1.80),
+    "ground_motion": ((-99.202, 19.376, -98.959, 19.538), "2025-11-01", 21, 1.40),
+    "forests": ((95.505, 27.205, 95.795, 27.395), "2026-10-18", 24, 1.80),
 }
+SPLIT = {"floods": 0.42, "ground_motion": 0.36, "forests": 0.36}  # the app's cards: where NISAR's side begins
 
 
 # ---------------------------------------------------------------------- finding images
@@ -129,13 +131,16 @@ def read(folder: str, band: str, f: Frame, how: str = "average") -> np.ndarray:
     for attempt in range(3):
         out = np.zeros((f.ny, f.nx), "float32")
         try:
-            with rasterio.Env(**GDAL), rasterio.open(f"/vsicurl/{BUCKET}{folder}/{band}.tif") as src:
+            # a failed address is remembered as missing, so a retry asks for the same file under another one
+            again = f"?again={attempt}.tif" if attempt else ""
+            with rasterio.Env(**GDAL), rasterio.open(f"/vsicurl/{BUCKET}{folder}/{band}.tif{again}") as src:
                 reproject(rasterio.band(src, 1), out, dst_transform=f.tr, dst_crs=f.crs, resampling=Resampling[how],
                           src_nodata=0, dst_nodata=0)
             return out
         except rasterio.errors.RasterioError:  # a dropped connection
             if attempt == 2:
                 raise
+            time.sleep(1 + attempt)
 
 
 def scene_classes(folders: list[str], f: Frame) -> np.ndarray:
@@ -192,18 +197,6 @@ def water(folders: list[str], f: Frame) -> tuple[np.ndarray, np.ndarray]:
     return ((green - swir) / np.maximum(green + swir, 1) > 0) & seen, seen
 
 
-def tint(rgb: np.ndarray, new: np.ndarray, normal: np.ndarray) -> np.ndarray:
-    """Water in blue over the photo: bright where the land is dry in November, darker for rivers and lakes."""
-    from scipy.ndimage import binary_opening, gaussian_filter
-
-    v = rgb.astype("float32")
-    light = 0.62 + 0.75 * v.mean(axis=0, keepdims=True) / 255
-    for mask, colour, strength in ((new, (36, 132, 226), 0.78), (normal, (18, 72, 140), 0.62)):
-        a = strength * gaussian_filter(binary_opening(mask, np.ones((2, 2))).astype("float32"), 0.6)[None]
-        v = v * (1 - a) + np.array(colour, "float32")[:, None, None] * light * a
-    return np.clip(v, 0, 255).astype("uint8")
-
-
 def save(rgb: np.ndarray, path: Path, width: int, quality: int = 60) -> None:
     from PIL import Image
 
@@ -226,15 +219,12 @@ def plate(name: str, out: Path) -> None:
 
 
 def opening(out: Path) -> None:
-    """Morigaon under the monsoon cloud, under water, and in the dry season: three photographs of the same land."""
+    """Morigaon two days before NISAR's image of the flood at its peak, and in the dry season (NISAR's own image of the
+    same frame comes from radar_pictures.py)."""
     f = Frame(MORIGAON, 12.5)
     f = f.part(*(round(v * n) for v, n in zip(OPENING, (f.nx, f.nx, f.ny, f.ny))))
-    with ThreadPoolExecutor(5) as ex:
-        cloud, clear, dry = ex.map(lambda a: natural(on(a[0]), f, a[1]),
-                                   ((CLOUDY_DAY, 1.15), (CLEAR_DAY, 1.5), (DRY_DAY, 1.5)))
-        (wet, _), (usual, _) = ex.map(lambda d: water(on(d), f), (CLEAR_DAY, DRY_DAY))
-    flood = tint(clear, wet & ~usual, wet & usual)
-    for name, picture, q in (("cloud", cloud, 50), ("flood", flood, 55), ("dry", dry, 50)):
+    for name, day, gain, q in (("cloud", CLOUDY_DAY, 1.75, 84), ("dry", DRY_DAY, 1.5, 50)):
+        picture = natural(on(day), f, gain)
         save(picture, out / f"morigaon_{name}.webp", 2000, q)
         save(picture, out / f"morigaon_{name}_small.webp", 1100, q)
 
@@ -259,18 +249,24 @@ def season(out: Path) -> None:
 
 
 def app(out: Path, to: Path = Path("static/img")) -> None:
-    """Smaller copies for the app, and the opening picture as one still: the cloud on the left, the flood beside it."""
+    """Smaller copies for the app, and stills of the split pictures: the photograph on the left, NISAR's beside it."""
     from PIL import Image
 
-    def small(name: str, width: int = 900) -> None:
-        im = Image.open(out / name)
+    def small(im: Image.Image, name: str, width: int = 900) -> None:
         im = im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
         im.save(to / name, quality=60, method=6)
 
     to.mkdir(parents=True, exist_ok=True)
-    for f in [*out.glob("plate_*.webp"), *out.glob("demo_*.webp")]:
-        small(f.name)
-    cloud, flood = (Image.open(out / f"morigaon_{n}.webp") for n in ("cloud", "flood"))
+    for f in out.glob("demo_*.webp"):
+        small(Image.open(f), f.name)
+    for name, cut in SPLIT.items():
+        photo, radar = (Image.open(out / f"{k}_{name}.webp").convert("RGB") for k in ("plate", "map"))
+        small(photo, f"plate_{name}.webp")
+        x = round(photo.width * cut)
+        photo.paste(radar.resize(photo.size).crop((x, 0, *photo.size)), (x, 0))
+        photo.paste((255, 255, 255), (x - 2, 0, x + 3, photo.height))
+        small(photo, f"split_{name}.webp")
+    cloud, flood = (Image.open(out / f"morigaon_{n}.webp") for n in ("cloud", "radar"))
     w, h, split = cloud.width, 940, cloud.width // 2  # in the middle, so it stays there however the page crops it
     top = 150
     still = cloud.crop((0, top, w, top + h))
