@@ -14,14 +14,14 @@ on:
       task:
         description: "What to export"
         type: choice
-        options: [all, flood-maps, flood-images, quake, motion, forest]
+        options: [all, flood-maps, flood-images, kosi, wayanad, quake, motion, forest]
         default: all
 
 permissions:
   contents: write  # to store the exported arrays as git blobs
 
 concurrency:
-  group: real-pictures
+  group: real-pictures-${{ inputs.task }}
   cancel-in-progress: false
 
 jobs:
@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [flood-maps, flood-images, quake, motion, forest]
+        task: [flood-maps, flood-images, kosi, wayanad, quake, motion, forest]
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:

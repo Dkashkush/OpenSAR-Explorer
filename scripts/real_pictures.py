@@ -7,6 +7,8 @@ compressed arrays (.npz) instead of full products; the pictures are drawn from t
 
     python scripts/real_pictures.py flood-maps   --out packs      # Morigaon: water and flood maps, pass by pass
     python scripts/real_pictures.py flood-images --out packs      # Morigaon: radar images at 20 m, speckle-filtered
+    python scripts/real_pictures.py kosi         --out packs      # Kosi, Bihar: water and flood maps, pass by pass
+    python scripts/real_pictures.py wayanad      --out packs      # Wayanad: the slopes in NISAR's forest signal (HV)
     python scripts/real_pictures.py quake        --out packs      # Tibet M7.0: line-of-sight shift and coherence
     python scripts/real_pictures.py motion       --out packs      # Mexico City: vertical rate, NISAR and Sentinel-1
     python scripts/real_pictures.py forest       --out packs      # Dehing Patkai: biomass and forest loss
@@ -27,6 +29,8 @@ FLOOD = dict(name="morigaon_assam", aoi=[92.10, 26.10, 92.50, 26.40], start="202
              max_dates=18)
 FLOOD_DATES = ["2026-06-20", "2026-07-02", "2026-07-14", "2026-07-26", "2026-08-19", "2026-08-31", "2026-09-12",
                "2026-09-24", "2026-10-06", "2026-10-18", "2026-10-30", "2026-11-11", "2026-11-23"]
+KOSI = dict(name="kosi_bihar", aoi=[86.50, 25.80, 86.90, 26.15])
+WAYANAD = dict(name="wayanad", aoi=[76.08, 11.43, 76.22, 11.53], flight_direction="ASCENDING")
 QUAKE = dict(id="us6000u43g", time="2026-10-22T14:33:00+00:00", lat=32.3547, lon=93.8178, depth_km=18.0,
              magnitude=7.0, place="192 km ENE of Nagqu, China")
 FOREST = dict(name="dehing_patkai", aoi=[95.50, 27.20, 95.80, 27.40], start="2026-06-01", end="2026-11-30",
@@ -98,14 +102,14 @@ def _flood_pipeline(demo: bool, **kw):
     return p
 
 
-def flood_maps(out: Path, demo: bool) -> None:
-    p = _flood_pipeline(demo)
+def flood_maps(out: Path, demo: bool, name: str = "flood_maps", **kw) -> None:
+    p = _flood_pipeline(demo, **kw)
     p.reference()
     p.water()
     p.impacts()
     r = p.result
     bits = {k: np.packbits(getattr(r, k)) for k in ("water", "flood", "permanent")}
-    save(out, "flood_maps", **bits, shape=np.array(r.water.shape), hh=q_db(r.hh_db), hv=q_db(r.hv_db),
+    save(out, name, **bits, shape=np.array(r.water.shape), hh=q_db(r.hh_db), hv=q_db(r.hv_db),
          occurrence=np.nan_to_num(r.ref["occurrence"], nan=255).astype("uint8"),
          meta=json.dumps(dict(grid=grid_info(r.grid), dates=[str(d) for d in r.dates], ref_index=r.ref_index,
                               levels=[float(v) for v in r.levels], by_date=r.by_date, stats=r.stats), default=str))
@@ -122,6 +126,25 @@ def flood_images(out: Path, demo: bool) -> None:
     mid = [k for k, d in enumerate(r.dates) if str(d) in ("2026-07-26", "2026-11-23")] or [0]
     for k in mid:
         save(out, f"flood_hv_{r.dates[k]}", hv=q_db(hv[k]), meta=json.dumps(meta))
+
+
+def kosi(out: Path, demo: bool) -> None:
+    flood_maps(out, demo, "kosi_maps", **({} if demo else KOSI))
+
+
+def wayanad(out: Path, demo: bool) -> None:
+    """The median of all passes of the 2026 monsoon at 20 m: speckle averages out, bare tracks stay dark."""
+    from sarcompare.disaster.pipeline import FloodConfig, FloodPipeline
+
+    if demo:
+        p = _flood_pipeline(True, resolution_m=20.0)
+    else:
+        p = FloodPipeline(FloodConfig(**{**FLOOD, **WAYANAD, "resolution_m": 20.0}), on_event=show)
+        p.search()
+        p.load()
+    r = p.result
+    save(out, "wayanad_hv", hv=q_db(np.nanmedian(r.hv_db, axis=0)), hh=q_db(np.nanmedian(r.hh_db, axis=0)),
+         meta=json.dumps(dict(grid=grid_info(r.grid), dates=[str(d) for d in r.dates])))
 
 
 def quake(out: Path, demo: bool) -> None:
@@ -194,7 +217,8 @@ def forest(out: Path, demo: bool) -> None:
          meta=json.dumps(dict(grid=grid_info(r.grid), dates=[str(d) for d in r.dates], stats=r.stats), default=str))
 
 
-TASKS = {"flood-maps": flood_maps, "flood-images": flood_images, "quake": quake, "motion": motion, "forest": forest}
+TASKS = {"flood-maps": flood_maps, "flood-images": flood_images, "kosi": kosi, "wayanad": wayanad, "quake": quake,
+         "motion": motion, "forest": forest}
 
 
 def main() -> None:
