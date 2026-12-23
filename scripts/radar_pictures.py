@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-from camera_pictures import MORIGAON, OPENING, Frame, save
+from camera_pictures import MORIGAON, OPENING, PLATES, Frame, save
 
 PEAK = "2026-07-26"
 
@@ -41,6 +41,28 @@ def onto(a: np.ndarray, grid: dict, f: Frame, how: str = "bilinear") -> np.ndarr
               src_crs=grid["crs"], dst_transform=f.tr, dst_crs=f.crs, resampling=Resampling[how], src_nodata=np.nan,
               dst_nodata=np.nan)
     return out
+
+
+def plate(name: str) -> Frame:
+    """The frame of one of the camera's pictures."""
+    bbox, _, res, _ = PLATES[name]
+    return Frame(bbox, res)
+
+
+def show(img: np.ndarray, name: str, out: Path) -> None:
+    save(np.clip(img, 0, 255).astype("uint8"), out / f"map_{name}.webp", 1200, 60)
+
+
+def land_and_water(hh, new, known, grid, f, blur) -> np.ndarray:
+    """The radar image in greens, with the water over it: ``new`` on land, ``known`` in rivers and lakes."""
+    img = ramp(hh, (-17, "#0f241b"), (-12.4, "#2c5540"), (-8.5, "#5d8a5c"), (-4.6, "#b9c99a"), (-1.5, "#faf6e6"))
+    calm = blur(np.nan_to_num(hh, nan=-15), 1.2)
+    for mask, colour in ((new, ramp(calm, (-20, "#1b66c2"), (-16.5, "#2c86e2"), (-13, "#7dbdf6"))),
+                         (known, ramp(calm, (-20, "#123c7a"), (-13, "#2a62ad")))):
+        edge = blur(np.nan_to_num(onto(mask, grid, f)), 0.6)
+        a = 0.92 * np.clip((edge - 0.3) / 0.4, 0, 1)
+        img = img * (1 - a) + colour * a
+    return img
 
 
 def flood(packs: Path, out: Path) -> None:
@@ -69,13 +91,7 @@ def flood(packs: Path, out: Path) -> None:
     f = Frame(MORIGAON, 12.5)
     f = f.part(*(round(v * n) for v, n in zip(OPENING, (f.nx, f.nx, f.ny, f.ny))))
     hh = onto(cube[k], fine, f, "cubic")
-    img = ramp(hh, (-17, "#0f241b"), (-12.4, "#2c5540"), (-8.5, "#5d8a5c"), (-4.6, "#b9c99a"), (-1.5, "#faf6e6"))
-    calm = gaussian_filter(np.nan_to_num(hh, nan=-15), 1.2)
-    for mask, colour in ((new[k], ramp(calm, (-20, "#1b66c2"), (-16.5, "#2c86e2"), (-13, "#7dbdf6"))),
-                         (wet[k] & ~new[k], ramp(calm, (-20, "#123c7a"), (-13, "#2a62ad")))):
-        edge = gaussian_filter(np.nan_to_num(onto(mask.astype(float), fine, f)), 0.6)
-        a = 0.92 * np.clip((edge - 0.3) / 0.4, 0, 1)
-        img = img * (1 - a) + colour * a
+    img = land_and_water(hh, new[k].astype(float), (wet[k] & ~new[k]).astype(float), fine, f, gaussian_filter)
     img = np.clip(img, 0, 255).astype("uint8")
     save(img, out / "morigaon_radar.webp", 2000, 52)
     save(img, out / "morigaon_radar_small.webp", 1100, 52)
@@ -86,21 +102,59 @@ def quake(packs: Path, out: Path) -> None:
     from scipy.ndimage import gaussian_filter
 
     z = np.load(packs / "quake_los.npz")
-    seen = z["los"] != -32768
-    cm = np.where(seen, z["los"] / 100, 0).astype("float32")
+    grid, seen = json.loads(str(z["meta"]))["grid"], z["los"] != -32768
     weight = np.maximum(gaussian_filter(seen.astype("float32"), 1.0), 1e-3)
-    cm = gaussian_filter(cm, 1.0) / weight
-    img = ramp(cm, (-50, "#14306b"), (-26, "#3f7fd0"), (-7, "#c9dcf1"), (0, "#f7f4ee"), (7, "#f6d5be"), (22, "#e07a45"),
-               (42, "#8f1f12"))
+    cm = gaussian_filter(np.where(seen, z["los"] / 100, 0).astype("float32"), 1.0) / weight
+    f = plate("earthquakes")
     line = np.floor(cm / 5)  # a fine line every 5 cm
     line = (line != np.roll(line, 1, 0)) | (line != np.roll(line, 1, 1))
-    img = np.where(line, img * 0.45 + 255 * 0.55, img)
-    img = img * (0.5 + 0.5 * np.clip(z["coherence"] / 200 / 0.8, 0, 1))  # steep slopes and rivers keep less of the signal
-    img = np.where(seen, img, np.array([222, 226, 228], "float32")[:, None, None])
-    save(np.clip(img, 0, 255).astype("uint8")[:, 420:1095, 395:1295], out / "plate_earthquakes.webp", 1200, 72)
+    cm, line, seen, coh = (onto(a, grid, f) for a in (cm, line.astype(float), seen.astype(float), z["coherence"] / 160))
+    img = ramp(cm, (-50, "#14306b"), (-26, "#3f7fd0"), (-7, "#c9dcf1"), (0, "#f7f4ee"), (7, "#f6d5be"), (22, "#e07a45"),
+               (42, "#8f1f12"))
+    img += (255 - img) * 0.55 * np.nan_to_num(line)
+    img *= 0.5 + 0.5 * np.clip(np.nan_to_num(coh), 0, 1)  # steep slopes and rivers keep less of the signal: the relief shows
+    show(np.where(np.nan_to_num(seen) > 0.5, img, np.array([222, 226, 228], "float32")[:, None, None]), "earthquakes", out)
 
 
-PICTURES = {"flood": flood, "quake": quake}
+def motion(packs: Path, out: Path) -> None:
+    """How fast Mexico City sinks: the vertical rate of October 2025 to February 2026, from both flight directions."""
+    z = np.load(packs / "motion_rates.npz")
+    mm = np.where(z["nisar"] == -32768, np.nan, z["nisar"]).astype("float32")
+    v = onto(mm, json.loads(str(z["meta"]))["grid"], plate("ground_motion"), "bilinear")
+    img = ramp(v, (-330, "#5c0f0c"), (-230, "#b8361a"), (-120, "#ee9a63"), (-35, "#f8e3cf"), (15, "#f1f4f4"), (80, "#b9d6ec"))
+    show(np.where(np.isfinite(v), img, np.array([206, 211, 213], "float32")[:, None, None]), "ground_motion", out)
+
+
+def forest(packs: Path, out: Path) -> None:
+    """Above-ground biomass at Dehing Patkai, June to November 2026 (the darkest green is where the radar saturates)."""
+    z = np.load(packs / "forest_biomass.npz")
+    t = np.where(z["agb"] == 65535, np.nan, z["agb"]).astype("float32")
+    v = onto(np.nan_to_num(t), json.loads(str(z["meta"]))["grid"], plate("forests"), "cubic")
+    show(ramp(v, (0, "#f1e8c8"), (45, "#c3d596"), (95, "#6faa62"), (150, "#1f6340")), "forests", out)
+
+
+def kosi(packs: Path, out: Path) -> None:
+    """The Kosi plain at the peak of the 2026 monsoon, at 40 m."""
+    from scipy.ndimage import gaussian_filter
+
+    z = np.load(packs / "kosi_maps.npz")
+    meta = json.loads(str(z["meta"]))
+    grid, shape = meta["grid"], tuple(int(v) for v in z["shape"])
+    k, f = meta["dates"].index(PEAK), plate("floods")
+    wet, new = (np.unpackbits(z[n])[:int(np.prod(shape))].reshape(shape)[k].astype(float) for n in ("water", "flood"))
+    show(land_and_water(onto(decibels(z["hh"][k]), grid, f, "cubic"), new, wet - new, grid, f, gaussian_filter), "floods",
+         out)
+
+
+def wayanad(packs: Path, out: Path) -> None:
+    """The hills of Wayanad in NISAR's forest signal: the bare track of the July 2024 landslide stays dark."""
+    z = np.load(packs / "wayanad_hv.npz")
+    v = onto(decibels(z["hv"]), json.loads(str(z["meta"]))["grid"], plate("landslides"), "cubic")
+    show(ramp(v, (-24, "#1b1510"), (-18, "#6b5138"), (-14.5, "#b59a63"), (-12, "#7f9f62"), (-10, "#3f7a4d"), (-7, "#1d4a33")),
+         "landslides", out)
+
+
+PICTURES = {"flood": flood, "kosi": kosi, "wayanad": wayanad, "quake": quake, "motion": motion, "forest": forest}
 
 
 def main() -> None:
