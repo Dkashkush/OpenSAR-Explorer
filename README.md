@@ -22,7 +22,7 @@ OpenSAR Explorer is built as a set of modules. Three are available now:
 > **Disasters module: floods, landslides, earthquakes.** Maps flooded land on every NISAR image (radar sees
 > through monsoon clouds and at night), how long it stayed under water, possible water under trees (which only
 > L-band radar sees), and the people, cropland and built-up land affected, checked against the 40-year JRC Global
-> Surface Water record. Finds fresh landslide scars on forested slopes after heavy rain, with a no-event check
+> Surface Water record. Tells a flood from rice fields filled with water for planting. Finds fresh landslide scars on forested slopes after heavy rain, with a no-event check
 > that measures its own false alarms. For an earthquake from the USGS catalogue: how far the ground moved (NISAR
 > interferograms), possible damage in towns, and triggered landslides. See [Disasters](#disasters-module).
 
