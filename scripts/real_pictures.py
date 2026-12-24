@@ -8,6 +8,7 @@ compressed arrays (.npz) instead of full products; the pictures are drawn from t
     python scripts/real_pictures.py flood-maps   --out packs      # Morigaon: water and flood maps, pass by pass
     python scripts/real_pictures.py flood-images --out packs      # Morigaon: radar images at 20 m, speckle-filtered
     python scripts/real_pictures.py kosi         --out packs      # Kosi, Bihar: water and flood maps, pass by pass
+    python scripts/real_pictures.py fine-kosi    --out packs      # Kosi river: HH and HV at 20 m, to test the method
     python scripts/real_pictures.py wayanad      --out packs      # Wayanad: the slopes in NISAR's forest signal (HV)
     python scripts/real_pictures.py quake        --out packs      # Tibet M7.0: line-of-sight shift and coherence
     python scripts/real_pictures.py motion       --out packs      # Mexico City: vertical rate, NISAR and Sentinel-1
@@ -130,6 +131,28 @@ def flood_images(out: Path, demo: bool) -> None:
         save(out, f"flood_hv_{r.dates[k]}", hv=q_db(hv[k]), meta=json.dumps(meta))
 
 
+def fine(out: Path, demo: bool, area: str, **kw) -> None:
+    """HH and HV of every pass at 20 m as measured (no speckle filter), and the reference maps on the same cells: the
+    data behind the tests of the water detection (narrow channels, water with plants in it)."""
+    p = _flood_pipeline(demo, resolution_m=20.0, **kw)
+    p.reference()
+    r = p.result
+    meta = json.dumps(dict(grid=grid_info(r.grid), dates=[str(d) for d in r.dates]))
+    for k, d in enumerate(r.dates):  # one file per pass keeps each upload small
+        save(out, f"fine_{area}_{d}", hh=q_db(r.hh_db[k]), hv=q_db(r.hv_db[k]), meta=meta)
+    cover = {k: np.round(100 * np.nan_to_num(v)).astype("uint8") for k, v in r.ref["worldcover"].items()}
+    save(out, f"fine_{area}_ref", occurrence=np.nan_to_num(r.ref["occurrence"], nan=255).astype("uint8"), meta=meta,
+         people=np.round(10 * r.ref["population"]).astype("uint16"), **cover)
+
+
+def fine_kosi(out: Path, demo: bool) -> None:
+    fine(out, demo, "river", **({} if demo else KOSI_RIVER))
+
+
+def fine_morigaon(out: Path, demo: bool) -> None:
+    fine(out, demo, "morigaon")
+
+
 def kosi(out: Path, demo: bool) -> None:
     flood_maps(out, demo, "kosi_maps", **({} if demo else KOSI))
 
@@ -224,6 +247,7 @@ def forest(out: Path, demo: bool) -> None:
 
 
 TASKS = {"flood-maps": flood_maps, "flood-images": flood_images, "kosi": kosi, "kosi-river": kosi_river,
+         "fine-kosi": fine_kosi, "fine-morigaon": fine_morigaon,
          "wayanad": wayanad, "quake": quake, "motion": motion, "forest": forest}
 
 
