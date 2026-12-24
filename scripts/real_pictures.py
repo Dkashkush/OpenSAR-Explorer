@@ -149,6 +149,10 @@ def fine_kosi(out: Path, demo: bool) -> None:
     fine(out, demo, "river", **({} if demo else KOSI_RIVER))
 
 
+def fine_plain(out: Path, demo: bool) -> None:
+    fine(out, demo, "plain", **({} if demo else KOSI))
+
+
 def fine_morigaon(out: Path, demo: bool) -> None:
     fine(out, demo, "morigaon")
 
@@ -247,7 +251,7 @@ def forest(out: Path, demo: bool) -> None:
 
 
 TASKS = {"flood-maps": flood_maps, "flood-images": flood_images, "kosi": kosi, "kosi-river": kosi_river,
-         "fine-kosi": fine_kosi, "fine-morigaon": fine_morigaon,
+         "fine-kosi": fine_kosi, "fine-plain": fine_plain, "fine-morigaon": fine_morigaon,
          "wayanad": wayanad, "quake": quake, "motion": motion, "forest": forest}
 
 
