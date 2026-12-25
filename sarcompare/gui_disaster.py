@@ -20,14 +20,22 @@ PASSES = {"All tracks (recommended)": (True, None), "One track only (quicker)": 
           "Tracks flying north (ascending)": (True, "ASCENDING"), "Tracks flying south (descending)": (True, "DESCENDING")}
 
 
+def monsoon_start(day: date) -> date:
+    """1 June of the latest monsoon on that day: until the end of May that is the one of the year before."""
+    return max(GCOV_START, date(day.year - (day.month < 6), 6, 1))
+
+
 def choose_flood_period(n: int):
     step(n, "When?", "Include the flood and some drier weeks after it: floods are found by comparing with the "
                      "driest image of the period.")
     today = date.today()
-    choice = st.radio("Flood period", ["This year's monsoon (June to now)", "Last 2 months", "Choose dates"],
-                      horizontal=True, label_visibility="collapsed", key="d_period")
-    if choice.startswith("This year"):
-        return GCOV_START, today
+    start = monsoon_start(today)
+    end = min(today, date(start.year + 1, 1, 31))  # some of the dry season to compare with, not the whole year
+    monsoon = f"The {start.year} monsoon (June to {'now' if end == today else 'January'})"
+    choice = st.radio("Flood period", [monsoon, "Last 2 months", "Choose dates"], horizontal=True,
+                      label_visibility="collapsed", key="d_period")
+    if choice == monsoon:
+        return start, end
     if choice == "Last 2 months":
         return max(GCOV_START, today - timedelta(days=61)), today
     c1, c2 = st.columns(2)
@@ -301,16 +309,17 @@ def choose_landslide_event(n: int):
     step(n, "When?", "Landslides are found by comparing NISAR images before and after a heavy-rain day (or a whole "
                      "monsoon).")
     today = date.today()
-    choice = st.radio("Event", ["A heavy-rain day", "The whole monsoon (June to mid-November)"], horizontal=True,
-                      label_visibility="collapsed", key="l_when")
+    start = monsoon_start(today - timedelta(days=60))  # a new monsoon needs some weeks before there is anything to compare
+    choice = st.radio("Event", ["A heavy-rain day", f"The whole {start.year} monsoon (June to mid-November)"],
+                      horizontal=True, label_visibility="collapsed", key="l_when")
     first = GCOV_START + timedelta(days=13)
     if choice == "A heavy-rain day":
-        default = max(first, min(today - timedelta(days=30), date(2026, 8, 1)))
+        default = max(first, min(today - timedelta(days=30), date(start.year, 8, 1)))
         day = st.date_input("Day of the heavy rain (or cloudburst)", default, min_value=first, max_value=today,
                             key="l_day")
         return dict(event_date=day, before_days=60, after_days=75, after_pick="nearest")
-    return dict(event_date=GCOV_START + timedelta(days=20), before_days=30,
-                after_days=max(30, (today - GCOV_START).days), after_pick="latest")
+    return dict(event_date=start + timedelta(days=20), before_days=30, after_days=max(30, (today - start).days),
+                after_pick="latest")
 
 
 def build_landslide_config(bbox, when, token, adv):

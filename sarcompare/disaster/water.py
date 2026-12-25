@@ -374,10 +374,10 @@ def rice_planting(hh_db: np.ndarray, hv_db: np.ndarray, flood: np.ndarray, dates
                   cropland: np.ndarray | None = None, cells: int = 5) -> tuple[np.ndarray, np.ndarray]:
     """Flood cells that were fields being planted with rice, and the images for which that can be told.
 
-    Checked against Sentinel-2 photographs of the 2026 monsoon. On the Kosi plain (Bihar) this takes out 348 of the
+    Checked against Sentinel-2 photographs of the 2026 monsoon. On the Kosi plain (Bihar) this takes out 349 of the
     386 km² of "flood" of 26 July: bare fields on 25 July, green on 19 August, harvested by 12 November. Around Morigaon
     (Assam), where the camera saw a real flood in August, one track by itself takes out 49 of 300 km². Rice is sown thinly
-    there, and the track that looks from the other side sees another 48 km² of it: green in September and harvested by late
+    there, and the track that looks from the other side sees another 57 km² of it: green in September and harvested by late
     November like the rest. That is why the tracks share what they know about rice (``RICE_SHARED``).
     """
     grew, judged = crop_after(hh_db, hv_db, dates, cropland)

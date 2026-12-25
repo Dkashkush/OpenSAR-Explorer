@@ -94,6 +94,5 @@ def test_tool_pages_have_no_demo_mode():
     assert not any("demo" in o.lower() for r in at.radio for o in r.options)
     at.toggle(key="gm_local").set_value(True).run()  # on your own computer: files already downloaded
     assert not at.exception and any("NISAR GUNW" in t.label for t in at.text_input)
-    at.button[0].click()
     next(b for b in at.button if b.label == "▶ Run analysis").click().run()
     assert any("choose an area" in w.value for w in at.warning)

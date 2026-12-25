@@ -331,6 +331,14 @@ def test_a_track_with_too_few_usable_images_is_left_out(tmp_path):
     assert any("track 48 could not be used: only 2 image(s)" in n.text for n in p.result.notes)
 
 
+def test_the_latest_monsoon_is_the_one_offered():
+    from sarcompare.gui_disaster import monsoon_start
+
+    assert monsoon_start(date(2026, 12, 25)) == monsoon_start(date(2027, 1, 1)) == date(2026, 6, 1)
+    assert monsoon_start(date(2027, 5, 31)) == date(2026, 6, 1) and monsoon_start(date(2027, 6, 1)) == date(2027, 6, 1)
+    assert monsoon_start(date(2026, 3, 1)) == date(2026, 6, 1)  # no NISAR images over India before
+
+
 def test_two_passes_on_one_day_stand_side_by_side():
     from sarcompare.disaster.figures import side_by_side
 

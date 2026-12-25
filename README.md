@@ -31,8 +31,8 @@ More modules can be added on the same foundation (see the [Roadmap](#roadmap)).
 [![Monsoon cloud over Morigaon, Assam, and the flood under it](site/assets/img/share.jpg)](https://opensar-explorer.streamlit.app)
 
 *Real satellite images of Morigaon, Assam. Left: a photograph (Sentinel-2) on 24 July 2026, nothing but monsoon cloud.
-Right: NISAR's radar image two days later (radar waves pass through cloud), with what the app found in it: 251 km² of
-flooded land in blue, and another 49 km² of fields filled with water for planting rice in yellow.*
+Right: NISAR's radar image two days later (radar waves pass through cloud), with what the app found in it: 191 km² of
+flooded land in blue, and another 106 km² of fields filled with water for planting rice in yellow.*
 
 **Open the app:** https://opensar-explorer.streamlit.app · **Website:** https://dkashkush.github.io/OpenSAR-Explorer/ ·
 **Every real result:** [docs/real-data-results.md](docs/real-data-results.md)

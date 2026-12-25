@@ -16,7 +16,7 @@ PICTURES = Path(__file__).resolve().parents[1] / "static" / "img"
 # page, picture (a photograph on the left, NISAR's measurement on the right), its number, where that number comes from,
 # what the page does
 CARDS = [
-    ("Disasters", "disaster", "split_floods.webp", "24,162 people",
+    ("Disasters", "disaster", "split_floods.webp", "26,192 people",
      "In or beside land that was flooded at least once around Morigaon, Assam, June to November 2026",
      "Floods, landslides and earthquakes: what happened, how large it was, and who lives there."),
     ("Ground Motion", "motion", "split_ground_motion.webp", "28 cm a year", "How fast Mexico City sinks by its airport",
@@ -40,8 +40,8 @@ def page_home():
                 st.page_link(PAGES["Disasters"], label="Map a real flood")
             if "Demos" in PAGES:
                 st.page_link(PAGES["Demos"], label="See the demos")
-        st.markdown(fact("251 km²", "of land flooded around Morigaon, Assam, on 26 July 2026.",
-                         "NISAR’s radar image: flood in blue, and in yellow another 49 km² of fields filled with water for "
+        st.markdown(fact("191 km²", "of land flooded around Morigaon, Assam, on 26 July 2026.",
+                         "NISAR’s radar image: flood in blue, and in yellow another 106 km² of fields filled with water for "
                          "planting rice. The cloud is a camera photograph from two days earlier."),
                     unsafe_allow_html=True)
 

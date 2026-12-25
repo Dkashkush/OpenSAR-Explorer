@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-from camera_pictures import MORIGAON, OPENING, PLATES, Frame, natural, on, save
+from camera_pictures import PLATES, Frame, natural, on, opening_frame, save
 
 PEAK = "2026-07-26"
 KOSI_ARMS = (86.3150, 25.7159, 86.3752, 25.7758)  # river arms 60 to 120 m wide
@@ -83,8 +83,7 @@ def flood(packs: Path, out: Path) -> None:
     water, flooded, fields = (np.unpackbits(z[n])[:int(np.prod(shape))].reshape(shape)[k].astype(bool)
                               for n in ("water", "flood", "rice"))
     image = np.load(packs / f"flood_hh_{PEAK}.npz")
-    f = Frame(MORIGAON, 12.5)
-    f = f.part(*(round(v * n) for v, n in zip(OPENING, (f.nx, f.nx, f.ny, f.ny))))
+    f = opening_frame()
     hh = onto(decibels(image["hh"]), json.loads(str(image["meta"]))["grid"], f, "cubic")
     img = land_and_water(hh, flooded, fields, water & ~flooded & ~fields, meta["grid"], f, gaussian_filter)
     img = np.clip(img, 0, 255).astype("uint8")

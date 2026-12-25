@@ -226,48 +226,75 @@ covers the 2026 monsoon and the weeks after it.
 ### Floods: Morigaon (Assam) and the Kosi (Bihar)
 
 Water is mapped on 20 m cells. The water level is learned on 40 m cells, from the JRC Global Surface Water record on 70 % of the
-area, and checked on the other 30 % (2 km blocks), on the drier images where never-wet land should really be dry. Run on
-25 December 2026. These runs replace the ones on 40 m cells, which missed most narrow channels (below).
+area, and checked on the other 30 % (2 km blocks), on the drier images where never-wet land should really be dry. Every NISAR
+track that sees the place is used. Each is judged by itself, then the images are put in order of time. Run on 25 December 2026.
+These runs replace the ones that used a single track (compared below).
 
 | | Morigaon, Brahmaputra floodplain | Kosi river, between its embankments | Kosi plain, east of them |
 |---|---|---|---|
 | Area (W, S, E, N) | 92.10, 26.10, 92.50, 26.40 | 86.28, 25.70, 86.66, 26.06 | 86.50, 25.80, 86.90, 26.15 |
-| NISAR images, Jun 20 – Nov 23 | 13, track 91 D | 13, track 98 A (frames 14 + 15) | 13, track 98 A (frames 14 + 15) |
-| Driest image (reference) | Nov 23 | Nov 23 | Oct 30 |
-| Largest flood on a NISAR image | **251.4 km² on Jul 26** | **165.4 km² on Aug 31** | **no clear flood** (at most 38.0 km², on Jul 26) |
-| with a water level 0.5 dB lower, higher | 211, 294 km² | 144, 188 km² | 26, 54 km² |
-| of it open water, as dark as the rivers | 132.5 km² | 162.2 km² | 20.3 km² |
-| Dry land that looks like water by mistake on an ordinary image | up to 46.5 km² | up to 16.7 km² | up to 39.8 km² |
-| Rice planting, counted apart | 48.7 km² on Jul 26 | 137.2 km² on Jul 26 | **348.0 km² on Jul 26** |
-| Flooded at least once | 364.3 km² in 665 zones of 5 ha or more | 259.0 km² in 515 zones | not clear (112.4 km²) |
-| People living in it or right beside it (HRSL) | 24,162 (17,571 at the peak; 936,023 in the area) | 28,420 (15,084 at the peak; 2,346,781 in the area) | |
-| Cropland flooded at least once (ESA WorldCover) | 35,110 ha | 24,210 ha | |
-| Possible water under plants at some time, not counted as flood | 51.4 km² | 46.6 km² | 2.4 km² |
-| Known water found / dry land called water (held out) | 96 % / 1.9 % | 97 % / 1.9 % | 58 % / 3.1 % |
-| Water vs land contrast (HH) | 11.2 dB | 11.2 dB | 10.5 dB |
+| NISAR images, Jun 20 – Nov 26 | 25: 13 of track 91 D, 12 of track 141 A | 25: 13 of track 98 A, 12 of track 120 D | 20: 13 of track 98 A, 7 of track 120 D |
+| Left out | 22 Aug, track 141: wind or heavy rain on the water; track 163 sees 23 % | track 48 sees 84 %, track 170 3 % | 5 images of track 120 see too little; track 170 sees 65 %, track 48 50 % |
+| Driest images (reference), in the order of the tracks | Nov 23, Oct 21 | Nov 23, Nov 25 | Oct 30, Oct 20 |
+| Largest flood on a NISAR image | **190.8 km² on Jul 26** | **228.6 km² on Sep 26** | **no clear flood** (at most 36.7 km², on Jul 26) |
+| with a water level 0.5 dB lower, higher | 163, 222 km² | 199, 258 km² | 25, 52 km² |
+| of it open water, as dark as the rivers | 108.3 km² | 228.6 km² | 19.5 km² |
+| Dry land that looks like water by mistake on an ordinary image, per track | up to 40.9, 31.9 km² | up to 16.6, 18.6 km² | up to 39.8, 44.3 km² |
+| Rice planting, counted apart | 105.8 km² on Jul 26 | 138.2 km² on Jul 26 | **349.3 km² on Jul 26** |
+| Flooded at least once | 334.7 km² in 654 zones of 5 ha or more | 331.2 km² in 489 zones | not clear (141.9 km²) |
+| on two images or more | 261.6 km² | 252.0 km² | |
+| People living in it or right beside it (HRSL) | 26,192 (15,061 at the peak; 936,023 in the area) | 40,665 (23,584 at the peak; 2,346,781 in the area) | |
+| Cropland flooded at least once (ESA WorldCover) | 31,798 ha | 30,743 ha | |
+| Possible water under plants at some time, not counted as flood | 63.2 km² | 64.6 km² | 2.4 km² |
+| Known water found / dry land called water (held out) | 95 % / 2.4 % | 97 % / 2.6 % | 58 % / 3.1 % |
+| Water vs land contrast (HH) | 11.6 dB | 11.2 dB | 10.5 dB |
 
-**Morigaon.** The flood builds from 34 km² on 20 June through 132 km² (14 July) to the peak on 26 July, still covers 203 km² on
-19 August, and recedes to almost nothing by mid-October. Most of the people counted live at the edge of the flooded land, because
-houses stand on higher ground.
+**Morigaon.** The flood builds from 28 km² on 20 June through 122 km² (17 July) to the peak on 26 July, still covers 171 km² on
+10 August and 149 km² on 19 August, and recedes to almost nothing by mid-October. Most of the people counted live at the edge of the
+flooded land, because houses stand on higher ground.
 
-**Kosi river.** The water covers 106 km² of land on 14 July, stays between 111 and 125 km² into August, and reaches 165 km² on 31 August.
-Without the rice check the app would have reported 263 km² on 26 July instead, half of it rice fields: a wrong size and a wrong date.
-**But the largest flood of the year probably fell between two passes.** On 28 September a photograph shows 334 km² of water in the four
-fifths of this box that it could see. NISAR measured 171 km² four days earlier and 138 km² eight days later, in the whole box. One NISAR track
-passes every 12 days. Four tracks cover this place, and the app uses one of them.
+**Kosi river.** The water covers 105 km² of land on 14 July, 124 km² on 26 July and 177 km² on 2 September. By mid-September it is back
+at 106 to 111 km². Then it more than doubles within two days: 105 km² on 24 September, **229 km² on 26 September**. A photograph
+of 28 September shows 335 km² of water in the 78 % of this box that it could see. Of the land that NISAR called flooded two days
+earlier, 92 % is wet in it, and 98 % with the cells right beside.
 
-**Kosi plain.** The first runs reported a flood of 218 km² on 26 July here. It was rice planting, 348 km² of it on the finer cells.
+**Kosi plain.** The first runs reported a flood of 218 km² on 26 July here. It was rice planting, 349 km² of it on the finer cells.
 What is left is no larger than the app's own mistakes, and the photograph of the day before agrees: 11 % of it was wet. The low
 "known water found" is a property of the reference: this box holds little water, and the braided river's channels move, so in the
 dry season much of what the JRC record calls water (occurrence ≥ 60 %) is sand bar.
+
+#### One track misses what falls between its passes
+
+A NISAR track repeats after 12 days. Until 25 December 2026 the app used the one that suited a place best:
+
+| | One track | All tracks that see the place |
+|---|---|---|
+| Morigaon, largest flood | 251.4 km² on Jul 26 | **190.8 km²** on Jul 26 |
+| Morigaon, rice planting that day | 48.7 km² | **105.8 km²** |
+| Kosi river, largest flood | 165.4 km² on Aug 31 | **228.6 km² on Sep 26** |
+| Kosi plain | no clear flood (38.0 km²) | no clear flood (36.7 km²) |
+
+- **The largest flood that NISAR saw on the Kosi in 2026 fell between two passes of the first track.** That track measured 105 km² two days before it and
+  60 km² ten days after it. The second track saw it.
+- **Around Morigaon the first track had taken 57 km² of rice fields for flood.** Rice is sown thinly there, and from its side the young
+  crop shows too weakly. The second track looks from the other side and sees it. The photographs agree: these fields are green in
+  September and harvested in late November (table below). Tracks share what they know about rice for 24 days.
+- **Two passes two or three days apart agree** when the water is steady: 105 and 117 km² on the Kosi in mid-July, 110 and 104 in August,
+  106 and 111 in mid-September; around Morigaon 95 and 85 km² in early July, 105 and 90 in mid-September.
+- **An image must be usable.** On 22 August wind or heavy rain had brought water and land around Morigaon within 3 dB of each other,
+  instead of the usual 11. Taken for the driest image, it would have spoilt the second track's result.
+- **There are fewer tracks than the footprints promise.** ASF lists three tracks over the Morigaon box and four over the Kosi box. Only two
+  of them see the whole place, because at the edge of a swath the data end before the frame does. So the images come in pairs two or
+  three days apart, and then there is none for nine or ten days. A flood that rises and falls within that gap is still missed. (An
+  earlier version of this page expected an image every three to four days. That was wrong.)
 
 In all three areas most flooded land "floods rarely" in the JRC record. That record is built from Landsat, which seldom sees
 through monsoon cloud, so it undercounts monsoon floods (the app says so).
 
 #### Narrow channels and water under plants
 
-Until December 2026 the app mapped water on 40 m cells and removed everything narrower than three of them. The same photographs
-(the rule that picked them is below), with the old maps and the new:
+Until December 2026 the app mapped water on 40 m cells and removed everything narrower than three of them. The old maps and the new
+ones of one track (91 at Morigaon, 98 on the Kosi), against the same photographs (the rule that picked them is below):
 
 | Clear water in the photographs, by its width | Morigaon, 40 m cells | 20 m cells | Kosi river, 40 m cells | 20 m cells |
 |---|---|---|---|---|
@@ -277,8 +304,9 @@ Until December 2026 the app mapped water on 40 m cells and removed everything na
 | wider | 94 % | **98 %** | 87 % | **90 %** |
 | all water, clear or not | 49 % | **67 %** | 49 % | **65 %** |
 
-The limits of the new rule were chosen on Morigaon. The Kosi had no part in that, so it is the fair test. Of water only 20 to 40 m
-wide the app still finds a fifth.
+The limits of the new rule were chosen on Morigaon. The Kosi had no part in that, so it is the fair test. The second tracks had no
+part in it either, and do as well: of the clear water in channels 60 to 120 m wide, track 141 finds 88 % at Morigaon (track 91: 77 %), and
+track 120 finds 82 % on the Kosi (track 98: 85 %). Of water only 20 to 40 m wide the app still finds a fifth.
 
 ![River arms of the Kosi on 18 October 2026: photograph, water on the old 40 m map, water on the new 20 m map](kosi-channels.webp)
 
@@ -286,12 +314,12 @@ wide the app still finds a fifth.
 same day, before and now. The photograph and the new map: `scripts/radar_pictures.py packs channels`.*
 
 **Water between plants is often dark enough to count as flood.** Much of the land the app calls flooded looks green from above. From
-July to September, 31-69 % of that green land around Morigaon and 47-81 % on the Kosi was as moist as only plants in water are, against
+July to September, 28-71 % of that green land around Morigaon and 47-81 % on the Kosi was as moist as only plants in water are, against
 4-16 % of dry green land (moisture index LSWI + 0.05 ≥ greenness EVI, the test for flooded rice of Xiao et al. 2005).
 
 **Where the sign is weaker**, the app shows "possible water under plants" apart and does not count it: both channels fell, but not
-as far as over open water. In the same photographs 29-54 % of it was wet around Morigaon and 27-63 % on the Kosi, against 14-42 % of the other
-land within 200 m of water. So it is a hint, no more.
+as far as over open water. In the photographs of July to September 26-58 % of it was wet around Morigaon and 27-70 % on the Kosi, about half in all,
+against 14-47 % of the other land within 200 m of water. So it is a hint, no more.
 
 #### Rice planting looks like a flood, and how the app tells them apart
 
@@ -316,17 +344,17 @@ marked "too early to tell".
 Photographs (Sentinel-2) agree. The table shows the median vegetation index of the fields taken for rice planting on 26 July
 and of the land taken for flood:
 
-| | 25 Jul | 18 or 19 Aug | mid-September | mid-October | November |
+| | 25 Jul | mid-August | mid-September | mid-October | November |
 |---|---|---|---|---|---|
-| Kosi plain, rice planting (348 km²) | 0.24 | 0.79 | 0.79 | 0.82 | 0.34 (19 Nov) |
-| Kosi river, rice planting (137 km²) | 0.18 | 0.77 | 0.82 | 0.83 | 0.38 (19 Nov) |
+| Kosi plain, rice planting (349 km²) | 0.24 | 0.79 | 0.79 | 0.82 | 0.34 (19 Nov) |
+| Kosi river, rice planting (138 km²) | 0.18 | 0.77 | 0.82 | 0.83 | 0.38 (19 Nov) |
 | Kosi river, flood | 0.08 | 0.37 | 0.44 | 0.65 | 0.53 (19 Nov) |
-| Morigaon, rice planting (49 km²) | | 0.55 | 0.82 | 0.79 | 0.31 (26 Nov) |
-| Morigaon, flood | | 0.53 | 0.70 | 0.74 | 0.43 (26 Nov) |
+| Morigaon, rice planting (106 km²) | | 0.37 (13 Aug), 0.49 (18 Aug) | 0.81 | 0.79 | 0.33 (26 Nov) |
+| Morigaon, flood | | 0.48 (13 Aug), 0.54 (18 Aug) | 0.67 | 0.71 | 0.48 (26 Nov) |
 
 Bare fields in July, green by August or September, harvested in November: rice. With a limit of 11 or 13 dB instead of 12 the
-plain's figure is 352 or 336 km², so there the rule is stable. Around Morigaon it is 84 or 22 km²: rice is sown more thinly there,
-and some rice fields are probably still in Morigaon's flood figures.
+plain's figure changes by only 1 or 4 %, and the Kosi's largest flood, in September, not at all. Around Morigaon the limit matters: there the
+flood of 26 July would be 22 km² smaller or 24 km² larger. Some rice fields are probably still in Morigaon's flood figures.
 
 #### Checked by camera
 
@@ -334,58 +362,79 @@ and some rice fields are probably still in Morigaon's flood figures.
 complete Sentinel-2 passes from June to November, how much of the ground was visible, and the water on the clear, haze-free
 ones (green brighter than short-wave infrared, scaled to the whole box; `docs/morigaon-2026-camera.json`). On 11 passes in a
 row, from 29 June to 8 August, it saw about a fifth of the ground at best, and on seven of them nothing but cloud. NISAR
-passed three times in those weeks.
+passed five times in those weeks.
 
-| Camera date (ground visible) | All water, camera | NISAR date | All water, NISAR |
+| Camera date (ground visible) | All water, camera | NISAR, track 91 | NISAR, track 141 |
 |---|---|---|---|
-| 13 Aug (92 %) | 255 km² | 19 Aug | 326 km² |
-| 14 Sep (78 %) | 160 km² | 12 Sep | 222 km² |
-| 22 Sep (87 %) | 135 km² | 24 Sep | 176 km² |
-| 7 Oct (96 %) | 123 km² | 6 Oct | 108 km² |
-| 22 Oct (99 %) | 92 km² | 18 Oct | 75 km² |
-| 27 Oct (98 %) | 87 km² | 30 Oct | 86 km² |
-| 13 Nov (100 %) | 78 km² | 11 Nov | 79 km² |
-| 26 Nov (94 %) | 80 km² | 23 Nov | 82 km² |
+| 13 Aug (92 %) | 255 km² | 326 km² (19 Aug) | 374 km² (10 Aug) |
+| 14 Sep (78 %) | 160 km² | 222 km² (12 Sep) | 208 km² (15 Sep) |
+| 22 Sep (87 %) | 135 km² | 176 km² (24 Sep) | 168 km² (27 Sep) |
+| 7 Oct (96 %) | 123 km² | 108 km² (6 Oct) | 128 km² (9 Oct) |
+| 22 Oct (99 %) | 92 km² | 75 km² (18 Oct) | 99 km² (21 Oct) |
+| 27 Oct (98 %) | 87 km² | 86 km² (30 Oct) | 108 km² (2 Nov) |
+| 13 Nov (100 %) | 78 km² | 79 km² (11 Nov) | 100 km² (14 Nov) |
+| 26 Nov (94 %) | 80 km² | 82 km² (23 Nov) | 109 km² (26 Nov) |
 
-In November the two agree to within 2 km². In August and September NISAR counts 41 to 71 km² more. Much of that is water between
-plants, where the camera sees leaves. On 19 August part of it may be too much (below).
+In August and September NISAR counts far more than the camera. Much of that is water between plants, where the camera sees leaves; on
+19 August part of it may be too much (below). In November track 91 agrees with the camera to within 2 km², while track 141 counts 22 to
+29 km² more: from its side, more dry land looks as dark as water. That is why each track is compared with its own driest image, and why
+no flood smaller than 1.5 times a track's own mistakes is called clear.
 
 Three clear-looking dates (26 June, 17 October, 6 November) are left out: a thin haze over the whole scene makes dry land read
 as water. The peak itself has no photograph to check it. The camera glimpsed 8 % of the ground on 29 July, three days later,
 through haze, which settles nothing.
 
 **Cell by cell** (`scripts/compare_camera.py`, 20 m cells, only ground the camera could see). The photographs were picked by a rule,
-not by their result: for each NISAR pass the nearest one within six days that shows at least a quarter of the ground with little
-haze. "Wet" is water plus plants in water:
+not by their result: for each NISAR pass, of every track, the nearest one within six days that shows at least a quarter of the ground
+with little haze. "Wet" is water plus plants in water:
 
 | Camera, NISAR | Ground seen | Clear water found: 60-80 / 100-120 / 140-200 m wide / wider | Flooded land: water + plants in water | Land NISAR sees dry: water + plants in water |
 |---|---|---|---|---|
-| **Kosi river** 25 Jun, 20 Jun | 1,405 km² | 78 / 66 / 76 / 91 % | 10 km²: 74 + 3 %, 9 % beside | 1 + 0 % |
-| 25 Jul, 26 Jul | 470 km² | 81 / 86 / 90 / 95 % | 35 km²: 54 + 16 %, 15 % beside | 6 + 4 % |
-| 19 Aug, 19 Aug (same day) | 493 km² | 75 / 93 / 96 / 88 % | 33 km²: 52 + 23 %, 16 % beside | 3 + 5 % |
-| 13 Sep, 12 Sep | 755 km² | 75 / 88 / 91 / 93 % | 63 km²: 68 + 21 %, 7 % beside | 6 + 9 % |
-| 20 Sep, 24 Sep | 743 km² | 41 / 58 / 62 / 61 % | 61 km²: 46 + 43 %, 7 % beside | 6 + 17 % |
-| 3 Oct, 6 Oct | 1,277 km² | 79 / 87 / 91 / 95 % | 45 km²: 72 + 21 %, 5 % beside | 6 + 11 % |
-| 18 Oct, 18 Oct (same day) | 1,421 km² | 79 / 96 / 97 / 99 % | 25 km²: 52 + 33 %, 6 % beside | 1 + 15 % |
-| 2 Nov, 30 Oct | 966 km² | 83 / 89 / 91 / 94 % | 10 km²: 61 + 22 %, 8 % beside | 2 + 8 % |
-| 12 Nov, 11 Nov | 1,533 km² | 94 / 99 / 99 / 99 % | 4 km²: 54 + 16 %, 8 % beside | 1 + 9 % |
-| 19 Nov, 23 Nov | 1,525 km² | 88 / 98 / 99 / 99 % | none | 1 + 9 % |
-| **Morigaon** 18 Aug, 19 Aug | 744 km² | 70 / 82 / 87 / 98 % | 91 km²: 30 + 18 %, 20 % beside | 5 + 8 % |
-| 14 Sep, 12 Sep | 1,041 km² | 72 / 88 / 89 / 98 % | 82 km²: 33 + 45 %, 13 % beside | 3 + 11 % |
-| 22 Sep, 24 Sep | 1,174 km² | 58 / 75 / 76 / 96 % | 59 km²: 23 + 47 %, 16 % beside | 3 + 10 % |
-| 7 Oct, 6 Oct | 1,294 km² | 77 / 89 / 89 / 98 % | 21 km²: 30 + 51 %, 10 % beside | 2 + 11 % |
-| 22 Oct, 18 Oct | 1,330 km² | 65 / 81 / 82 / 97 % | 6 km²: 23 + 41 %, 15 % beside | 2 + 6 % |
-| 1 Nov, 30 Oct | 686 km² | 75 / 93 / 95 / 99 % | 3 km²: 18 + 15 %, 14 % beside | 2 + 5 % |
-| 11 Nov, 11 Nov (same day) | 588 km² | 54 / 79 / 64 / 74 % | 2 km²: 10 + 12 %, 12 % beside | 5 + 19 % |
-| 26 Nov, 23 Nov | 1,264 km² | 84 / 92 / 90 / 98 % | none | 2 + 6 % |
+| **Kosi river** 25 Jun, 20 Jun, track 98 | 1,405 km² | 78 / 66 / 76 / 91 % | 10 km²: 75 + 3 %, 9 % beside | 1 + 0 % |
+| 25 Jun, 22 Jun, track 120 | 1,405 km² | 71 / 68 / 77 / 92 % | 13 km²: 59 + 4 %, 17 % beside | 1 + 0 % |
+| 25 Jul, 26 Jul, track 98 | 470 km² | 81 / 86 / 90 / 95 % | 35 km²: 54 + 16 %, 15 % beside | 6 + 4 % |
+| 19 Aug, 19 Aug (same day), track 98 | 493 km² | 75 / 93 / 96 / 88 % | 33 km²: 53 + 23 %, 16 % beside | 3 + 5 % |
+| 19 Aug, 21 Aug, track 120 | 493 km² | 72 / 92 / 96 / 90 % | 31 km²: 52 + 22 %, 16 % beside | 4 + 5 % |
+| 13 Sep, 12 Sep, track 98 | 755 km² | 75 / 88 / 91 / 93 % | 63 km²: 68 + 20 %, 7 % beside | 6 + 9 % |
+| 13 Sep, 14 Sep, track 120 | 755 km² | 76 / 87 / 92 / 96 % | 65 km²: 67 + 21 %, 8 % beside | 5 + 9 % |
+| 20 Sep, 24 Sep, track 98 | 743 km² | 41 / 58 / 62 / 61 % | 61 km²: 46 + 43 %, 7 % beside | 6 + 17 % |
+| 28 Sep, 26 Sep, track 120 | 1,190 km² | 53 / 61 / 62 / 72 % | 178 km²: 72 + 20 %, 6 % beside | 13 + 12 % |
+| 3 Oct, 6 Oct, track 98 | 1,277 km² | 79 / 87 / 91 / 95 % | 45 km²: 72 + 21 %, 5 % beside | 6 + 11 % |
+| 3 Oct, 8 Oct, track 120 | 1,277 km² | 81 / 89 / 93 / 97 % | 64 km²: 62 + 23 %, 8 % beside | 6 + 11 % |
+| 18 Oct, 18 Oct (same day), track 98 | 1,421 km² | 79 / 96 / 97 / 99 % | 25 km²: 52 + 33 %, 6 % beside | 1 + 15 % |
+| 18 Oct, 20 Oct, track 120 | 1,421 km² | 76 / 93 / 95 / 99 % | 22 km²: 52 + 31 %, 7 % beside | 1 + 14 % |
+| 2 Nov, 30 Oct, track 98 | 966 km² | 83 / 89 / 91 / 94 % | 10 km²: 61 + 22 %, 8 % beside | 2 + 8 % |
+| 2 Nov, 1 Nov, track 120 | 966 km² | 86 / 92 / 95 / 96 % | 9 km²: 64 + 18 %, 10 % beside | 2 + 8 % |
+| 12 Nov, 11 Nov, track 98 | 1,533 km² | 94 / 99 / 99 / 99 % | 4 km²: 54 + 16 %, 8 % beside | 1 + 9 % |
+| 12 Nov, 13 Nov, track 120 | 1,533 km² | 89 / 99 / 98 / 99 % | 4 km²: 49 + 25 %, 9 % beside | 1 + 9 % |
+| 19 Nov, 23 Nov, track 98 | 1,525 km² | 88 / 98 / 99 / 99 % | none | 1 + 9 % |
+| 19 Nov, 25 Nov, track 120 | 1,525 km² | 86 / 97 / 98 / 99 % | none | 1 + 9 % |
+| **Morigaon** 13 Aug, 10 Aug, track 141 | 1,234 km² | 79 / 89 / 94 / 99 % | 149 km²: 41 + 26 %, 17 % beside | 6 + 11 % |
+| 18 Aug, 19 Aug, track 91 | 744 km² | 70 / 82 / 87 / 98 % | 71 km²: 28 + 17 %, 19 % beside | 5 + 8 % |
+| 14 Sep, 12 Sep, track 91 | 1,041 km² | 72 / 88 / 89 / 98 % | 74 km²: 34 + 43 %, 13 % beside | 3 + 11 % |
+| 14 Sep, 15 Sep, track 141 | 1,041 km² | 84 / 92 / 92 / 99 % | 63 km²: 35 + 45 %, 12 % beside | 3 + 12 % |
+| 22 Sep, 24 Sep, track 91 | 1,174 km² | 58 / 75 / 76 / 96 % | 54 km²: 24 + 45 %, 16 % beside | 3 + 10 % |
+| 27 Sep, 27 Sep (same day), track 141 | 846 km² | 86 / 93 / 96 / 99 % | 34 km²: 20 + 50 %, 17 % beside | 2 + 9 % |
+| 7 Oct, 6 Oct, track 91 | 1,294 km² | 77 / 89 / 89 / 98 % | 20 km²: 30 + 51 %, 10 % beside | 2 + 11 % |
+| 7 Oct, 9 Oct, track 141 | 1,294 km² | 86 / 93 / 92 / 99 % | 18 km²: 23 + 51 %, 13 % beside | 2 + 11 % |
+| 22 Oct, 18 Oct, track 91 | 1,330 km² | 65 / 81 / 82 / 97 % | 6 km²: 23 + 41 %, 15 % beside | 2 + 6 % |
+| 22 Oct, 21 Oct, track 141 | 1,330 km² | 82 / 90 / 91 / 98 % | none | 2 + 6 % |
+| 1 Nov, 30 Oct, track 91 | 686 km² | 75 / 93 / 95 / 99 % | 3 km²: 17 + 15 %, 13 % beside | 2 + 5 % |
+| 1 Nov, 2 Nov, track 141 | 686 km² | 80 / 94 / 97 / 100 % | 5 km²: 15 + 20 %, 10 % beside | 2 + 5 % |
+| 11 Nov, 11 Nov (same day), track 91 | 588 km² | 54 / 79 / 64 / 74 % | 2 km²: 10 + 12 %, 12 % beside | 5 + 19 % |
+| 13 Nov, 14 Nov, track 141 | 1,344 km² | 87 / 91 / 91 / 97 % | 11 km²: 12 + 16 %, 4 % beside | 2 + 5 % |
+| 26 Nov, 23 Nov, track 91 | 1,264 km² | 84 / 92 / 90 / 98 % | none | 2 + 6 % |
+| 26 Nov, 26 Nov (same day), track 141 | 1,264 km² | 91 / 95 / 94 / 99 % | 15 km²: 15 + 19 %, 6 % beside | 1 + 6 % |
 
 What this says:
 
 - **On the Kosi, what the app calls flooded is under water**: 75 % of it on 19 August, the same day, and 91 % with the cells right beside.
-- **Around Morigaon it is right in September and weaker in August.** A day before the pass of 19 August the camera confirms 48 %, and 68 %
-  with the cells right beside. Wind had brightened the rivers that day, so the app had raised its water level by the full decibel
-  it allows. The land this adds is wet in 42 % of cases, three times as often as land the app sees dry (13 %), but not always. The level of
-  26 July, the peak, was raised as well (0.85 dB). The range given above for the peak, 211 to 294 km², is meant for this.
+  For the largest flood, against a photograph two days later, it is 92 % and 98 %.
+- **Around Morigaon it is right in September and on 10 August, and weaker on 19 August.** In September the camera confirms 69 to 80 %, for the
+  pass of 10 August 66 %, and 84 to 92 % with the cells right beside. A day before the pass of 19 August it confirms 46 %, and 65 % with
+  the cells right beside. Wind had brightened the rivers that day, so the app had raised its water level by the full decibel it allows.
+  The level of 26 July, the peak, was raised as well (0.85 dB). The range given above for the peak, 163 to 222 km², is meant for this.
+- **In November little of what still looks flooded is wet** (22 to 34 %): it is no larger than the app's own mistakes.
 - **The app still misses water**: channels under about 60 m, wet edges, and much of the water with plants in it.
 - Single cells at the edges are not reliable.
 
@@ -465,6 +514,10 @@ first landslide rule took for 3,216 scars; drops are now measured against the ch
 | Rice fields filled for planting were called flood (Kosi plain: 203 of 218 km², and 348 of 386 km² on today's finer cells; Kosi river: half of the "largest flood", on the wrong date) | Later images decide: a young rice crop raises HH by 8 dB or more, to 12 dB or more above HV; such fields are counted apart |
 | A "flood" no larger than the app's own mistakes led the summary | Below 1.5 times the dry land that looks like water on an ordinary image, the result says "no clear flood" |
 | Two thirds or more of the channels 60 to 120 m wide were missed (found: 14 % at Morigaon, 32 % on the Kosi) | Water mapped on 20 m cells instead of 40 m, and a dark cell counts only near a clearly dark core, so dry sand stays out: now 77 % and 85 % |
+| The largest flood that NISAR saw on the Kosi in 2026 (229 km² on 26 September) fell between two passes of the one track that was used | All tracks that see the area are used: each is judged by itself, then the images are put in order of time |
+| More than half of the rice fields around Morigaon were still counted as flood (57 of 106 km²), because one track sees thinly sown rice too weakly | Tracks share for 24 days which fields were being planted |
+| An image with wind or heavy rain on the water passed for the driest one and spoilt its track's result (Morigaon, 22 August, track 141) | Images with less than half of the usual contrast between water and land are left out |
+| Footprints promise more than the images hold near the edge of a swath (Kosi, track 48: at least 90 % of the area on paper, 84 % in the images) | The masks of three images per track are read before the tracks are chosen |
 | People counted by the wet share of 40 m cells put dry houses into the water beside them | Counted on the exact 20 m cells, and said as "in it or right beside it" |
 | Crop growth reported as 600 km² of "flooded vegetation" (Kosi, Sep–Oct) | HH must rise 2 dB more than HV, near open water; cropland left out (paddies are flooded on purpose) |
 | Frozen ground and snow made 3,216 false landslide scars (Tibet) | Each slope's drop is measured against the change around it; uncertain runs are flagged |
@@ -476,8 +529,7 @@ first landslide rule took for 3,216 scars; drops are now measured against the ch
 
 ## Still to do
 
-- Use all NISAR tracks over a place, not one: three over Morigaon and four over the Kosi would give an image every three to four
-  days instead of every 12. The Kosi's largest flood of 2026 probably fell between two passes of the track used now.
+- Fill the nine to ten days between NISAR's pairs of passes with Sentinel-1, whose radar sees water as well.
 - Test the rice rule where rice is sown thinly (Morigaon), with field data.
 - Fit the rate as a trend through all dates (time-series velocity), not only end minus start. That averages
   the atmosphere of every date and should cut the noise substantially.

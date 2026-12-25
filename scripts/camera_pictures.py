@@ -35,7 +35,7 @@ MORIGAON = (92.10, 26.10, 92.50, 26.40)  # the box of the recorded flood run
 SEASON = ("2026-06-01", "2026-12-01")
 CLOUDY_DAY = "2026-07-24"  # two days before NISAR's image of the flood at its peak: no clear ground anywhere
 DRY_DAY = "2026-11-13"
-OPENING = (0.0, 0.62, 0.311, 0.807)  # the part of the box on the opening picture (west, east, north, south edges, 0-1)
+OPENING = (0.0, 0.44, 0.325, 0.677)  # the part of the box on the opening picture (west, east, north, south edges, 0-1)
 BAND = (0.44, 0.74)  # the rows of the box on the picture made of every pass of the season
 # name: (west, south, east, north), date (the clearest complete image of its period), metres per pixel, brightness
 PLATES = {
@@ -218,11 +218,17 @@ def plate(name: str, out: Path) -> None:
     save(natural(on(day, bbox), Frame(bbox, res), gain), out / f"plate_{name}.webp", 1200)
 
 
+def opening_frame() -> Frame:
+    """The frame of the opening pictures, 2000 pixels wide."""
+    whole = Frame(MORIGAON, 20.0)
+    f = Frame(MORIGAON, whole.nx * 20.0 * (OPENING[1] - OPENING[0]) / 2000)
+    return f.part(*(round(v * n) for v, n in zip(OPENING, (f.nx, f.nx, f.ny, f.ny))))
+
+
 def opening(out: Path) -> None:
     """Morigaon two days before NISAR's image of the flood at its peak, and in the dry season (NISAR's own image of the
     same frame comes from radar_pictures.py)."""
-    f = Frame(MORIGAON, 12.5)
-    f = f.part(*(round(v * n) for v, n in zip(OPENING, (f.nx, f.nx, f.ny, f.ny))))
+    f = opening_frame()
     for name, day, gain, q in (("cloud", CLOUDY_DAY, 1.75, 84), ("dry", DRY_DAY, 1.5, 50)):
         picture = natural(on(day), f, gain)
         save(picture, out / f"morigaon_{name}.webp", 2000, q)
