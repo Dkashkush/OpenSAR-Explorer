@@ -280,6 +280,11 @@ Until December 2026 the app mapped water on 40 m cells and removed everything na
 The limits of the new rule were chosen on Morigaon. The Kosi had no part in that, so it is the fair test. Of water only 20 to 40 m
 wide the app still finds a fifth.
 
+![River arms of the Kosi on 18 October 2026: photograph, water on the old 40 m map, water on the new 20 m map](kosi-channels.webp)
+
+*River arms of the Kosi, Bihar, on 18 October 2026: a photograph (Sentinel-2), and the water the app found in NISAR's image of the
+same day, before and now. The photograph and the new map: `scripts/radar_pictures.py packs channels`.*
+
 **Water between plants is often dark enough to count as flood.** Much of the land the app calls flooded looks green from above. From
 July to September, 31-69 % of that green land around Morigaon and 47-81 % on the Kosi was as moist as only plants in water are, against
 4-16 % of dry green land (moisture index LSWI + 0.05 ≥ greenness EVI, the test for flooded rice of Xiao et al. 2005).

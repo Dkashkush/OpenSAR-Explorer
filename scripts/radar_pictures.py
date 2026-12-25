@@ -16,9 +16,10 @@ import json
 from pathlib import Path
 
 import numpy as np
-from camera_pictures import MORIGAON, OPENING, PLATES, Frame, save
+from camera_pictures import MORIGAON, OPENING, PLATES, Frame, natural, on, save
 
 PEAK = "2026-07-26"
+KOSI_ARMS = (86.3150, 25.7159, 86.3752, 25.7758)  # river arms 60 to 120 m wide
 NO_DATA = np.array([222, 226, 228], "float32")[:, None, None]
 
 
@@ -167,7 +168,25 @@ def wayanad(packs: Path, out: Path) -> None:
     show(np.where(seen, img, NO_DATA), "landslides", out)
 
 
-PICTURES = {"flood": flood, "stay": stay, "wayanad": wayanad, "quake": quake, "motion": motion, "forest": forest}
+def channels(packs: Path, out: Path) -> None:
+    """River arms of the Kosi on 18 October 2026: by camera, and the water that the app found in NISAR's image of that day."""
+    from scipy.ndimage import gaussian_filter
+
+    day = "2026-10-18"
+    z = np.load(packs / "kosi_river_maps.npz")
+    meta, shape = json.loads(str(z["meta"])), tuple(int(v) for v in z["shape"])
+    water = np.unpackbits(z["water"])[:int(np.prod(shape))].reshape(shape)[meta["dates"].index(day)]
+    f = Frame(KOSI_ARMS, 10)
+    photo = natural(on(day, KOSI_ARMS), f)
+    edge = gaussian_filter(np.nan_to_num(onto(water, meta["grid"], f)), 0.6)
+    a = np.clip((edge - 0.3) / 0.4, 0, 1)
+    found = (photo * 0.5 + 105) * (1 - a) + np.array([36, 132, 226])[:, None, None] * a
+    save(photo, out / "kosi_photo.webp", 600, 66)
+    save(np.clip(found, 0, 255).astype("uint8"), out / "kosi_water.webp", 600, 66)
+
+
+PICTURES = {"flood": flood, "stay": stay, "channels": channels, "wayanad": wayanad, "quake": quake, "motion": motion,
+            "forest": forest}
 
 
 def main() -> None:
