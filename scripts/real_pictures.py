@@ -9,6 +9,8 @@ compressed arrays (.npz) instead of full products; the pictures are drawn from t
     python scripts/real_pictures.py flood-images --out packs      # Morigaon: radar images at 20 m, speckle-filtered
     python scripts/real_pictures.py kosi         --out packs      # Kosi, Bihar: water and flood maps, pass by pass
     python scripts/real_pictures.py fine-kosi    --out packs      # Kosi river: HH and HV at 20 m, to test the method
+    python scripts/real_pictures.py tracks-kosi  --out packs      # Kosi river: the passes of every track, on the same cells
+    python scripts/real_pictures.py speed        --out packs      # how long reading one image takes, two ways
     python scripts/real_pictures.py wayanad      --out packs      # Wayanad: the slopes in NISAR's forest signal (HV)
     python scripts/real_pictures.py quake        --out packs      # Tibet M7.0: line-of-sight shift and coherence
     python scripts/real_pictures.py motion       --out packs      # Mexico City: vertical rate, NISAR and Sentinel-1
@@ -159,6 +161,103 @@ def fine_morigaon(out: Path, demo: bool) -> None:
     fine(out, demo, "morigaon")
 
 
+def _track(job) -> list[str]:
+    """All passes of one track over an area, read onto the grid that every track shares (runs in a process of its own)."""
+    import time
+
+    from sarcompare.biomass.reference import Grid
+    from sarcompare.disaster.pipeline import FloodConfig, FloodPipeline
+
+    out, area, kw, crs, products = job
+    p = FloodPipeline(FloodConfig(**{**FLOOD, **kw}), on_event=lambda ev: None)
+    p.result.products, p.result.grid = products, Grid.around(p.aoi, crs, 40.0)
+    t0 = time.time()
+    p.load()
+    r, said = p.result, []
+    for k, s in enumerate(r.scenes):
+        meta = dict(grid=grid_info(r.map_grid), coarse=grid_info(r.grid), date=str(s.date), track=s.track,
+                    direction=s.direction, frame=str(s.frame), name=s.name, looks=s.looks, valid=s.valid_fraction,
+                    crs=str(s.hv.rio.crs))
+        save(out, f"track_{area}_{s.track:03d}_{s.date}", hh=q_db(r.fine_db[k].astype("float32")), hv=q_db(r.hv_db[k]),
+             meta=json.dumps(meta))
+        said.append(f"track {s.track} {s.direction} {s.date} frame {s.frame} {s.hv.rio.crs} valid {s.valid_fraction:.0%} "
+                    f"{s.name}")
+    said.append(f"track {products[0].track}: {len(products)} files in {time.time() - t0:.0f} s")
+    return said + [str(n) for n in r.notes]
+
+
+def tracks(out: Path, demo: bool, area: str, **kw) -> None:
+    """Every pass of every track over an area: HH on 20 m cells and HV on 40 m cells, all on the same grid."""
+    from concurrent.futures import ProcessPoolExecutor
+
+    from sarcompare.aoi import AOI
+    from sarcompare.biomass.gcov import scan_gcov, search_gcov
+    from sarcompare.search import coverage
+
+    cfg = {**FLOOD, **kw}
+    if demo:
+        from sarcompare.disaster.demo import flood_demo_config
+
+        d = flood_demo_config()
+        cfg, found = dict(aoi=d.aoi, name="demo", start=None, end=None), scan_gcov(d.gcov_dir)
+    else:
+        found = search_gcov(AOI.parse(cfg["aoi"], name=area), cfg["start"], cfg["end"])
+    groups: dict = {}
+    for x in found:
+        groups.setdefault((x.track, x.flight_direction), []).append(x)
+    for (track, direction), g in sorted(groups.items()):
+        cov = coverage(g)
+        print(f"track {track} {direction}: {len(g)} files, {len({x.date1 for x in g})} dates {min(x.date1 for x in g)} to "
+              f"{max(x.date1 for x in g)}, frames {sorted({x.frame for x in g})}, modes {sorted({x.extra.get('pols') for x in g})}, "
+              f"coverage {'?' if cov is None else format(cov, '.0%')}", flush=True)
+    lon = (cfg["aoi"][0] + cfg["aoi"][2]) / 2
+    crs = f"EPSG:326{int((lon + 180) // 6) + 1:02d}"
+    jobs = [(out, area, cfg, crs, g) for _, g in sorted(groups.items()) if (coverage(g) or 1.0) >= 0.3]
+    with ProcessPoolExecutor(4) as ex:
+        for said in ex.map(_track, jobs):
+            print("\n".join(said), flush=True)
+
+
+def tracks_kosi(out: Path, demo: bool) -> None:
+    tracks(out, demo, "river", **({} if demo else KOSI_RIVER))
+
+
+def tracks_plain(out: Path, demo: bool) -> None:
+    tracks(out, demo, "plain", **({} if demo else KOSI))
+
+
+def tracks_morigaon(out: Path, demo: bool) -> None:
+    tracks(out, demo, "morigaon")
+
+
+def speed(out: Path, demo: bool) -> None:
+    """How long one image takes: block after block as before December 2026, and all its chunks at once."""
+    import time
+
+    import fsspec
+
+    from sarcompare.aoi import AOI
+    from sarcompare.biomass.gcov import read_gcov, search_gcov
+    from sarcompare.download import make_session
+    from sarcompare.remote import open_remote, probe
+
+    session = make_session(None)
+    for kw in (FLOOD, {**FLOOD, **KOSI_RIVER}):
+        aoi = AOI.parse(kw["aoi"], name=kw["name"])
+        for x in search_gcov(aoi, "2026-07-26", "2026-07-27")[:2]:
+            t = time.time()
+            final, size = probe(x.url, session)
+            with fsspec.filesystem("https", encoded=True, skip_instance_cache=True).open(
+                    final, mode="rb", block_size=8 * 1024 * 1024, cache_type="blockcache", size=size) as f:
+                a = read_gcov(f, aoi, 40.0, name=x.name, fine_m=20.0)
+            before, t = time.time() - t, time.time()
+            with open_remote(x.url, session) as f:
+                b = read_gcov(f, aoi, 40.0, name=x.name, fine_m=20.0)
+            same = all(np.array_equal(getattr(a, k).values, getattr(b, k).values, equal_nan=True) for k in ("hh", "hv", "fine"))
+            print(f"{x.name} ({size / 1e9:.1f} GB): before {before:.1f} s, now {time.time() - t:.1f} s, same values: {same}",
+                  flush=True)
+
+
 def kosi(out: Path, demo: bool) -> None:
     flood_maps(out, demo, "kosi_maps", **({} if demo else KOSI))
 
@@ -254,6 +353,7 @@ def forest(out: Path, demo: bool) -> None:
 
 TASKS = {"flood-maps": flood_maps, "flood-images": flood_images, "kosi": kosi, "kosi-river": kosi_river,
          "fine-kosi": fine_kosi, "fine-plain": fine_plain, "fine-morigaon": fine_morigaon,
+         "tracks-morigaon": tracks_morigaon, "tracks-kosi": tracks_kosi, "tracks-plain": tracks_plain, "speed": speed,
          "wayanad": wayanad, "quake": quake, "motion": motion, "forest": forest}
 
 

@@ -232,6 +232,8 @@ def read_gcov(source, aoi: AOI, resolution_m: float = 100.0, frequency: str = "A
     (HV when there is no HH) is also averaged to these smaller cells."""
     import h5py
 
+    from ..remote import read_window
+
     fname = source_name(source, name)
     notes: list[Note] = []
     with h5py.File(source, "r") as h5:
@@ -241,19 +243,22 @@ def read_gcov(source, aoi: AOI, resolution_m: float = 100.0, frequency: str = "A
         rows, cols = aoi_slices(x, y, aoi.bounds_in(f"EPSG:{epsg}"), pad_frac=0.02)
         valid = None
         if "mask" in grid:
-            m = grid["mask"][rows, cols]
+            m = read_window(grid["mask"], rows, cols, source)
             valid = (m > 0) & (m < 255)
         layers = {}
         for term in CROSS_POL + CO_POL:
             if term in grid and term not in layers:
                 ds = grid[term]
-                arr = apply_fill(ds[rows, cols], ds.attrs.get("_FillValue"))
+                arr = apply_fill(read_window(ds, rows, cols, source), ds.attrs.get("_FillValue"))
                 if valid is not None and valid.shape == arr.shape:
                     arr = np.where(valid, arr, np.nan)
                 layers[term] = np.where(arr > 0, arr, np.nan)
         looks = None
         if "numberOfLooks" in grid:
-            lk = apply_fill(grid["numberOfLooks"][rows, cols], grid["numberOfLooks"].attrs.get("_FillValue"))
+            ds = grid["numberOfLooks"]  # a small window in the middle is enough: it hardly changes over an area
+            r, c = ((w.start + w.stop) // 2 if valid is None or not valid.any() else
+                    w.start + int(np.median(np.flatnonzero(valid.any(axis=1 - k)))) for k, w in enumerate((rows, cols)))
+            lk = apply_fill(ds[max(r - 64, 0):r + 64, max(c - 64, 0):c + 64], ds.attrs.get("_FillValue"))
             looks = float(np.nanmedian(lk)) if np.isfinite(lk).any() else None
         start = decode(_ident(h5, "zeroDopplerStartTime") or b"")
         direction = decode(_ident(h5, "orbitPassDirection") or b"").upper() or None
@@ -387,7 +392,7 @@ class GCOVStages:
 
         from .reference import Grid
 
-        grid = Grid.around(self.aoi, str(scenes[0].hv.rio.crs), self.cell_m)
+        grid = r.grid or Grid.around(self.aoi, str(scenes[0].hv.rio.crs), self.cell_m)
         small = grid.finer(round(self.cell_m / self.fine_m)) if self.fine_m else None
         by_date: dict = {}
         for s in scenes:
