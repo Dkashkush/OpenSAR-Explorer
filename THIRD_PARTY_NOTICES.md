@@ -46,8 +46,6 @@ under their own open-source licences, as stated in their package metadata (Octob
 | matplotlib | Matplotlib license (PSF-based) |
 | PyYAML | MIT |
 | asf_search | BSD |
-| fsspec | BSD-3-Clause |
-| aiohttp | Apache-2.0 and MIT |
 | requests | Apache-2.0 |
 | streamlit | Apache-2.0 |
 | folium, branca | MIT |

@@ -148,6 +148,7 @@ def cmd_flood(args) -> int:
         cfg = FloodConfig(aoi=list(args.bbox), name=args.name, start=args.start, end=args.end,
                           gcov_source="LOCAL" if args.gcov_dir else "ASF", gcov_dir=args.gcov_dir,
                           flight_direction=args.direction, output_dir=args.output_dir or "outputs")
+    cfg.all_tracks = not args.one_track
     for key in ("max_dates", "resolution_m", "min_zone_ha"):
         if getattr(args, key) is not None:
             setattr(cfg, key, getattr(args, key))
@@ -162,9 +163,10 @@ def cmd_flood(args) -> int:
     for _, text in plain_summary(r):
         print("  - " + text.replace("**", ""))
     print("\nImage by image:")
-    for i, d in enumerate(r.by_date):
+    driest = {(t.number, t.driest) for t in r.tracks}
+    for d, day in zip(r.by_date, r.dates):
         people = "" if d["people"] is None else f", {d['people']:,.0f} people"
-        print(f"  {d['date']}{' (driest)' if i == r.ref_index else ''}: water {d['water_km2']:,.1f} km², "
+        print(f"  {d['date']} track {d['track']}{' (driest)' if (d['track'], day) in driest else ''}: water {d['water_km2']:,.1f} km², "
               f"flood {d['flood_km2']:,.1f} km²{people}"
               + (f", rice planting {d['rice_km2']:,.1f} km²" if d["rice_km2"] else ""))
     print(f"\nReport: {r.outputs.get('report')}")
@@ -311,7 +313,8 @@ def main(argv=None) -> int:
     fl.add_argument("--start", help="first date, YYYY-MM-DD")
     fl.add_argument("--end", help="last date, YYYY-MM-DD")
     fl.add_argument("--direction", choices=["ASCENDING", "DESCENDING"])
-    fl.add_argument("--max-dates", type=int, help="acquisition dates to use, spread over the period (default 12)")
+    fl.add_argument("--one-track", action="store_true", help="only the best track (quicker; an image every 12 days)")
+    fl.add_argument("--max-dates", type=int, help="images to use in all, spread over tracks and period (default 60)")
     fl.add_argument("--resolution-m", type=float, help="map cell size in metres (default 20)")
     fl.add_argument("--min-zone-ha", type=float, help="smallest flood zone (default 5 ha)")
     fl.add_argument("--gcov-dir", help="use GCOV .h5 files from this folder instead of searching ASF")

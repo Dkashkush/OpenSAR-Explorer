@@ -57,19 +57,27 @@ def _demos_page():
     page_demos()
 
 
-def test_demos_page_runs_and_says_what_was_found():
+@pytest.mark.parametrize("key", list(DEMOS))
+def test_demos_page_runs_and_checks_itself(key):
+    """Every demo through the page itself, as a visitor runs it: the run, the checks and the normal results page."""
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_function(_demos_page, default_timeout=300)
-    at.query_params["demo"] = "landslide"  # the website's links: /demos?demo=landslide
+    at.query_params["demo"] = key  # the website's links: /demos?demo=landslide
     at.run()
     assert not at.exception, at.exception
-    assert any("Hills after a cloudburst" in m.value for m in at.markdown)
+    assert any(DEMOS[key].name in m.value for m in at.markdown)
     at.button(key="demo_run").click().run()
     assert not at.exception, at.exception
     text = " ".join(m.value for m in at.markdown)
-    assert "Did it find them? 3 of 3 right" in text and "Look-alikes" in text
-    assert {m.label: m.value for m in at.metric}["Possible scars"] == "3"  # the normal results page follows
+    right, of = map(int, re.search(r"Did it find them\? (\d+) of (\d+) right", text).groups())
+    assert of - right == (1 if key == "motion" else 0)  # see FALSE_ALARM
+    figures = {m.label: m.value for m in at.metric}  # the normal results page follows
+    assert figures
+    if key == "landslide":
+        assert "Look-alikes" in text and figures["Possible scars"] == "3"
+    if key == "flood":
+        assert figures["Flood on 30 Jul"] == "75.8 km²"
 
 
 def test_tool_pages_have_no_demo_mode():

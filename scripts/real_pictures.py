@@ -10,7 +10,6 @@ compressed arrays (.npz) instead of full products; the pictures are drawn from t
     python scripts/real_pictures.py kosi         --out packs      # Kosi, Bihar: water and flood maps, pass by pass
     python scripts/real_pictures.py fine-kosi    --out packs      # Kosi river: HH and HV at 20 m, to test the method
     python scripts/real_pictures.py tracks-kosi  --out packs      # Kosi river: the passes of every track, on the same cells
-    python scripts/real_pictures.py speed        --out packs      # how long reading one image takes, two ways
     python scripts/real_pictures.py wayanad      --out packs      # Wayanad: the slopes in NISAR's forest signal (HV)
     python scripts/real_pictures.py quake        --out packs      # Tibet M7.0: line-of-sight shift and coherence
     python scripts/real_pictures.py motion       --out packs      # Mexico City: vertical rate, NISAR and Sentinel-1
@@ -29,9 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-FLOOD = dict(name="morigaon_assam", aoi=[92.10, 26.10, 92.50, 26.40], start="2026-06-01", end="2026-11-30",
-             max_dates=18)
-ALL_AT_20M = dict(resolution_m=20.0, analysis_m=20.0)  # HH and HV both on small cells
+FLOOD = dict(name="morigaon_assam", aoi=[92.10, 26.10, 92.50, 26.40], start="2026-06-01", end="2026-11-30")
 FLOOD_DATES = ["2026-06-20", "2026-07-02", "2026-07-14", "2026-07-26", "2026-08-19", "2026-08-31", "2026-09-12",
                "2026-09-24", "2026-10-06", "2026-10-18", "2026-10-30", "2026-11-11", "2026-11-23"]
 KOSI = dict(name="kosi_bihar", aoi=[86.50, 25.80, 86.90, 26.15])  # mostly the farmed plain east of the embankments
@@ -92,59 +89,66 @@ def _flood_pipeline(demo: bool, **kw):
     from sarcompare.disaster.pipeline import FloodConfig, FloodPipeline
 
     if demo:
+        from dataclasses import replace
+
         from sarcompare.disaster.demo import flood_demo_config
 
-        cfg = flood_demo_config()
-        for k, v in kw.items():
-            setattr(cfg, k, v)
+        cfg = replace(flood_demo_config(), **kw)
     else:
         cfg = FloodConfig(**{**FLOOD, **kw})
-    p = FloodPipeline(cfg, on_event=show)
-    p.search()
-    if not demo:  # exactly the passes of the recorded run
-        p.result.products = [x for x in p.result.products if str(x.date1) in FLOOD_DATES]
-    print("passes:", sorted({str(x.date1) for x in p.result.products}), flush=True)
-    p.load()
-    return p
+    return FloodPipeline(cfg, on_event=show)
+
+
+def _one_track(demo: bool, dates: list[str] | None = None, **kw):
+    """The images of the best track, HH and HV both on 20 m cells, and the pipeline that read them."""
+    p = _flood_pipeline(demo, all_tracks=False, resolution_m=20.0, analysis_m=20.0, **kw)
+    found = p.search()
+    if dates and not demo:  # exactly the passes of the recorded run
+        found = [x for x in found if str(x.date1) in dates]
+    print("passes:", sorted({str(x.date1) for x in found}), flush=True)
+    s, _ = p.stack(found)
+    return s, p
 
 
 def flood_maps(out: Path, demo: bool, pack: str = "flood_maps", **kw) -> None:
+    """Water, flood, rice planting and possible water under plants on every pass of every track."""
     p = _flood_pipeline(demo, **kw)
-    p.reference()
-    p.water()
+    p.search()
+    p.map_floods()
     p.impacts()
     r = p.result
-    bits = {k: np.packbits(getattr(r, a)) for k, a in (("water", "water"), ("flood", "flood"), ("rice", "rice"),
-                                                       ("plants", "flooded_veg"), ("permanent", "permanent"))}
-    save(out, pack, **bits, shape=np.array(r.water.shape), hh=q_db(r.hh_db), hv=q_db(r.hv_db),
-         occurrence=np.nan_to_num(r.ref["occurrence"], nan=255).astype("uint8"),
-         meta=json.dumps(dict(grid=grid_info(r.map_grid), coarse=grid_info(r.grid), dates=[str(d) for d in r.dates],
-                              ref_index=r.ref_index, levels=[float(v) for v in r.levels], by_date=r.by_date, stats=r.stats,
-                              judged=[bool(v) for v in r.rice_judged]), default=str))  # coarse: cells of hh, hv, occurrence
+    bits = {k: np.packbits(np.concatenate([m.ravel() for m in getattr(r, a)]))
+            for k, a in (("water", "water"), ("flood", "flood"), ("rice", "rice"), ("plants", "flooded_veg"))}
+    save(out, pack, **bits, normal=np.packbits(np.stack([t.normal for t in r.tracks])),
+         shape=np.array([len(r.scenes), *r.map_grid.shape]),
+         meta=json.dumps(dict(grid=grid_info(r.map_grid), dates=[str(d) for d in r.dates], ref_index=r.ref_index,
+                              track_of=r.track_of, tracks=[t.to_dict() for t in r.tracks], names=[s.name for s in r.scenes],
+                              levels=[float(v) for v in r.levels], by_date=r.by_date, stats=r.stats,
+                              judged=[bool(v) for v in r.rice_judged]), default=str))
 
 
 def flood_images(out: Path, demo: bool) -> None:
-    p = _flood_pipeline(demo, **ALL_AT_20M)
-    r = p.result
-    meta = dict(grid=grid_info(r.grid), dates=[str(d) for d in r.dates])
-    hh = multitemporal(r.hh_db)
-    for k, d in enumerate(r.dates):  # one file per pass keeps each upload small
+    s, _ = _one_track(demo, FLOOD_DATES)
+    meta = dict(grid=grid_info(s.grid), dates=[str(d) for d in s.dates])
+    hh = multitemporal(s.hh_db)
+    for k, d in enumerate(s.dates):  # one file per pass keeps each upload small
         save(out, f"flood_hh_{d}", hh=q_db(hh[k]), meta=json.dumps(meta))
-    hv = multitemporal(r.hv_db)
-    mid = [k for k, d in enumerate(r.dates) if str(d) in ("2026-07-26", "2026-11-23")] or [0]
+    hv = multitemporal(s.hv_db)
+    mid = [k for k, d in enumerate(s.dates) if str(d) in ("2026-07-26", "2026-11-23")] or [0]
     for k in mid:
-        save(out, f"flood_hv_{r.dates[k]}", hv=q_db(hv[k]), meta=json.dumps(meta))
+        save(out, f"flood_hv_{s.dates[k]}", hv=q_db(hv[k]), meta=json.dumps(meta))
 
 
 def fine(out: Path, demo: bool, area: str, **kw) -> None:
-    """HH and HV of every pass at 20 m as measured (no speckle filter), and the reference maps on the same cells: the
-    data behind the tests of the water detection (narrow channels, water with plants in it)."""
-    p = _flood_pipeline(demo, **ALL_AT_20M, **kw)
-    p.reference()
+    """HH and HV of every pass of the best track at 20 m as measured (no speckle filter), and the reference maps on the same
+    cells: the data behind the tests of the water detection (narrow channels, water with plants in it)."""
+    s, p = _one_track(demo, **kw)
     r = p.result
-    meta = json.dumps(dict(grid=grid_info(r.grid), dates=[str(d) for d in r.dates]))
-    for k, d in enumerate(r.dates):  # one file per pass keeps each upload small
-        save(out, f"fine_{area}_{d}", hh=q_db(r.hh_db[k]), hv=q_db(r.hv_db[k]), meta=meta)
+    r.grid = r.map_grid = s.grid
+    p.reference()
+    meta = json.dumps(dict(grid=grid_info(s.grid), dates=[str(d) for d in s.dates]))
+    for k, d in enumerate(s.dates):  # one file per pass keeps each upload small
+        save(out, f"fine_{area}_{d}", hh=q_db(s.hh_db[k]), hv=q_db(s.hv_db[k]), meta=meta)
     cover = {k: np.round(100 * np.nan_to_num(v)).astype("uint8") for k, v in r.ref["worldcover"].items()}
     save(out, f"fine_{area}_ref", occurrence=np.nan_to_num(r.ref["occurrence"], nan=255).astype("uint8"), meta=meta,
          people=np.round(10 * r.ref["population"]).astype("uint16"), **cover)
@@ -171,20 +175,17 @@ def _track(job) -> list[str]:
 
     out, area, kw, crs, products = job
     p = FloodPipeline(FloodConfig(**{**FLOOD, **kw}), on_event=lambda ev: None)
-    p.result.products, p.result.grid = products, Grid.around(p.aoi, crs, 40.0)
     t0 = time.time()
-    p.load()
-    r, said = p.result, []
-    for k, s in enumerate(r.scenes):
-        meta = dict(grid=grid_info(r.map_grid), coarse=grid_info(r.grid), date=str(s.date), track=s.track,
-                    direction=s.direction, frame=str(s.frame), name=s.name, looks=s.looks, valid=s.valid_fraction,
-                    crs=str(s.hv.rio.crs))
-        save(out, f"track_{area}_{s.track:03d}_{s.date}", hh=q_db(r.fine_db[k].astype("float32")), hv=q_db(r.hv_db[k]),
+    st, notes = p.stack(products, Grid.around(p.aoi, crs, 40.0))
+    said = []
+    for k, s in enumerate(st.scenes):
+        meta = dict(grid=grid_info(st.map_grid), coarse=grid_info(st.grid), date=str(s.date), track=s.track,
+                    direction=s.direction, frame=str(s.frame), name=s.name, looks=s.looks, valid=s.valid_fraction)
+        save(out, f"track_{area}_{s.track:03d}_{s.date}", hh=q_db(st.fine_db[k].astype("float32")), hv=q_db(st.hv_db[k]),
              meta=json.dumps(meta))
-        said.append(f"track {s.track} {s.direction} {s.date} frame {s.frame} {s.hv.rio.crs} valid {s.valid_fraction:.0%} "
-                    f"{s.name}")
+        said.append(f"track {s.track} {s.direction} {s.date} frame {s.frame} valid {s.valid_fraction:.0%} {s.name}")
     said.append(f"track {products[0].track}: {len(products)} files in {time.time() - t0:.0f} s")
-    return said + [str(n) for n in r.notes]
+    return said + [str(n) for n in notes]
 
 
 def tracks(out: Path, demo: bool, area: str, **kw) -> None:
@@ -231,34 +232,6 @@ def tracks_morigaon(out: Path, demo: bool) -> None:
     tracks(out, demo, "morigaon")
 
 
-def speed(out: Path, demo: bool) -> None:
-    """How long one image takes: block after block as before December 2026, and all its chunks at once."""
-    import time
-
-    import fsspec
-
-    from sarcompare.aoi import AOI
-    from sarcompare.biomass.gcov import read_gcov, search_gcov
-    from sarcompare.download import make_session
-    from sarcompare.remote import open_remote, probe
-
-    session = make_session(None)
-    for kw in (FLOOD, {**FLOOD, **KOSI_RIVER}):
-        aoi = AOI.parse(kw["aoi"], name=kw["name"])
-        for x in search_gcov(aoi, date(2026, 7, 26), date(2026, 7, 27))[:2]:
-            t = time.time()
-            final, size = probe(x.url, session)
-            with fsspec.filesystem("https", encoded=True, skip_instance_cache=True).open(
-                    final, mode="rb", block_size=8 * 1024 * 1024, cache_type="blockcache", size=size) as f:
-                a = read_gcov(f, aoi, 40.0, name=x.name, fine_m=20.0)
-            before, t = time.time() - t, time.time()
-            with open_remote(x.url, session) as f:
-                b = read_gcov(f, aoi, 40.0, name=x.name, fine_m=20.0)
-            same = all(np.array_equal(getattr(a, k).values, getattr(b, k).values, equal_nan=True) for k in ("hh", "hv", "fine"))
-            print(f"{x.name} ({size / 1e9:.1f} GB): before {before:.1f} s, now {time.time() - t:.1f} s, same values: {same}",
-                  flush=True)
-
-
 def kosi(out: Path, demo: bool) -> None:
     flood_maps(out, demo, "kosi_maps", **({} if demo else KOSI))
 
@@ -269,17 +242,9 @@ def kosi_river(out: Path, demo: bool) -> None:
 
 def wayanad(out: Path, demo: bool) -> None:
     """The median of all passes of the 2026 monsoon at 20 m: speckle averages out, bare tracks stay dark."""
-    from sarcompare.disaster.pipeline import FloodConfig, FloodPipeline
-
-    if demo:
-        p = _flood_pipeline(True, **ALL_AT_20M)
-    else:
-        p = FloodPipeline(FloodConfig(**{**FLOOD, **WAYANAD, **ALL_AT_20M}), on_event=show)
-        p.search()
-        p.load()
-    r = p.result
-    save(out, "wayanad_hv", hv=q_db(np.nanmedian(r.hv_db, axis=0)), hh=q_db(np.nanmedian(r.hh_db, axis=0)),
-         meta=json.dumps(dict(grid=grid_info(r.grid), dates=[str(d) for d in r.dates])))
+    s, _ = _one_track(demo, **({} if demo else WAYANAD))
+    save(out, "wayanad_hv", hv=q_db(np.nanmedian(s.hv_db, axis=0)), hh=q_db(np.nanmedian(s.hh_db, axis=0)),
+         meta=json.dumps(dict(grid=grid_info(s.grid), dates=[str(d) for d in s.dates])))
 
 
 def quake(out: Path, demo: bool) -> None:
@@ -354,7 +319,7 @@ def forest(out: Path, demo: bool) -> None:
 
 TASKS = {"flood-maps": flood_maps, "flood-images": flood_images, "kosi": kosi, "kosi-river": kosi_river,
          "fine-kosi": fine_kosi, "fine-plain": fine_plain, "fine-morigaon": fine_morigaon,
-         "tracks-morigaon": tracks_morigaon, "tracks-kosi": tracks_kosi, "tracks-plain": tracks_plain, "speed": speed,
+         "tracks-morigaon": tracks_morigaon, "tracks-kosi": tracks_kosi, "tracks-plain": tracks_plain,
          "wayanad": wayanad, "quake": quake, "motion": motion, "forest": forest}
 
 

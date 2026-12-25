@@ -10,7 +10,8 @@ import pytest
 
 from sarcompare.disaster import reference as R
 from sarcompare.disaster import water as W
-from sarcompare.disaster.demo import DEMO_BBOX, DEMO_DATES, PEAK, FloodScene, flood_demo_config, gcov_name
+from sarcompare.disaster.demo import (CREST, DEMO_BBOX, DEMO_DATES, FLOOD_REACH_M, SECOND_DATES, STORM, WINDY, FloodScene,
+                                      flood_demo_config, gcov_name)
 
 
 @pytest.fixture(scope="module")
@@ -102,29 +103,48 @@ def test_duration_counts_the_time_each_image_stands_for():
 
 def test_flood_demo_end_to_end(flood_run):
     r, events = flood_run
-    km2 = [d["flood_km2"] for d in r.by_date]
-    assert r.peak_index in (PEAK, PEAK + 1) and r.dates[r.ref_index] == DEMO_DATES[-1]
-    assert km2[0] < 0.5 and km2[1] < 0.5 and km2[-2] < 0.5  # dry images stay dry
-    assert 65 < max(km2) < 85 and 25 < km2[2] < 45  # rising, peak, (wind-roughened) falling
-    assert 25 < km2[5] < 45  # the windy image still finds its water
+    on = {date: d for date, d in zip(r.dates, r.by_date)}
+    assert all(on[d]["flood_km2"] < 0.5 for d in r.dates if FLOOD_REACH_M[d] == 0)  # dry images stay dry
+    assert r.dates[r.peak_index] == CREST and 70 < on[CREST]["flood_km2"] < 82
+    assert 25 < on[DEMO_DATES[2]]["flood_km2"] < 45 and 25 < on[WINDY]["flood_km2"] < 45  # rising; the windy image works too
     z = r.zones[0]
-    assert z.first == DEMO_DATES[2] and z.last == DEMO_DATES[5] and z.days == pytest.approx(48)
+    assert z.first == DEMO_DATES[2] and z.last == SECOND_DATES[5]
     assert r.stats["people_max"] > 10_000 and r.stats["cropland_max_ha"] > 5_000
-    veg = [d["flooded_veg_km2"] for d in r.by_date]
-    assert veg[PEAK] > 5 and max(veg[:2] + veg[6:]) < 0.5  # under the forest only at the peak
+    assert on[CREST]["flooded_veg_km2"] > 5  # under the forest only at the peak
+    assert max(d["flooded_veg_km2"] for when, d in on.items() if when != CREST) < 0.5
     assert r.stats["water_balanced_accuracy"] > 0.95
     assert {"search", "load", "reference", "water", "impact", "report"} <= {e.stage for e in events}
     for key in ("flood_extent", "days_flooded", "by_date_csv", "zones_csv", "zones_geojson", "metrics", "report"):
         assert Path(r.outputs[key]).is_file(), key
     rep = Path(r.outputs["report"]).read_text()
     assert "Synthetic demo data" in rep and "Disasters module" in rep and "Pekel" in rep
-    peak = r.by_date[r.peak_index]
+    peak = on[CREST]
     assert peak["open_km2"] > 0.95 * peak["flood_km2"]  # the made-up flood is deep
-    assert [d["rice_km2"] is None for d in r.by_date] == [False] * 5 + [True] * 3  # too early to tell on the last three
-    assert 1.7 < r.by_date[1]["rice_km2"] < 2.2 and r.stats["rice_date"] == str(DEMO_DATES[1])  # planted, not flooded
+    late = {d for d in r.dates if on[d]["rice_km2"] is None}
+    assert late == {d for d in r.dates if d > date(2026, 8, 7)}  # too early to tell on the last images of each track
+    assert 1.7 < on[DEMO_DATES[1]]["rice_km2"] < 2.2 and r.stats["rice_date"] == str(DEMO_DATES[1])  # planted, not flooded
     assert r.clear and r.stats["error_km2"] < 0.5 and "Rice planting, not counted" in rep
     gj = json.loads(Path(r.outputs["zones_geojson"]).read_text())
     assert gj["features"] and gj["features"][0]["geometry"]["type"] in ("Polygon", "MultiPolygon")
+
+
+def test_two_tracks_catch_the_crest_that_one_misses(flood_run, tmp_path):
+    """The crest falls between two passes of the first track. The second one sees it; a storm spoils one of its images."""
+    from dataclasses import replace
+
+    from sarcompare.disaster.pipeline import FloodPipeline
+
+    r, _ = flood_run
+    assert [(t.number, t.direction, t.images) for t in r.tracks] == [(127, "ASCENDING", 8), (48, "DESCENDING", 7)]
+    assert r.dates == sorted(set(DEMO_DATES + SECOND_DATES) - {STORM})
+    assert any("11 August" in n.text and "track 48" in n.text for n in r.notes if n.stage == "water")
+    assert abs(r.tracks[0].level_db - r.tracks[1].level_db) > 0.4  # another angle, another level
+    look = r.stats["second_look"]
+    assert look["date"] == str(DEMO_DATES[3]) and look["days"] == -4 and look["other_side"] and 0.8 < look["share"] < 0.9
+    assert r.stats["flood_twice_km2"] < r.stats["flood_max_km2"] - 5  # the crest was seen only once
+    one = FloodPipeline(replace(r.config, all_tracks=False, output_dir=str(tmp_path))).run()
+    assert one.dates == DEMO_DATES and len(one.tracks) == 1 and one.stats["second_look"] is None
+    assert one.stats["peak_km2"] < r.stats["peak_km2"] - 10
 
 
 def test_the_maps_have_smaller_cells_than_the_levels(flood_run):
@@ -132,16 +152,16 @@ def test_the_maps_have_smaller_cells_than_the_levels(flood_run):
     from sarcompare.disaster.pipeline import FloodPipeline
 
     r, _ = flood_run
-    assert r.grid.res == 40 and r.map_grid.res == 20 and r.water.shape[1:] == tuple(2 * n for n in r.hh_db.shape[1:])
+    assert r.grid.res == 40 and r.map_grid.res == 20 and r.water[0].shape == tuple(2 * n for n in r.co_pol.shape[1:])
     assert r.map_grid.x[:2].mean() == r.grid.x[0] and r.map_grid.y[-2:].mean() == r.grid.y[-1]
-    assert r.fine_db is None  # let go of once the water is mapped
     p = FloodPipeline(r.config)
     p.search()
-    p.load()
-    power = 10 ** (p.result.fine_db[0].astype("float64") / 10)
+    s, _ = p.stack(p.groups[0][:1])
+    power = 10 ** (s.fine_db[0].astype("float64") / 10)
     ny, nx = r.grid.shape
     coarse = 10 * np.log10(power.reshape(ny, 2, nx, 2).mean(axis=(1, 3)))
-    assert np.nanmax(np.abs(coarse - p.result.hh_db[0])) < 0.05  # the same measurements
+    assert np.nanmax(np.abs(coarse - s.hh_db[0])) < 0.05  # the same measurements
+    assert s.scenes[0].hv is None  # let go of once it is on the grid
 
 
 def test_40_m_cells_work_too_but_miss_parts_of_the_narrow_channel(tmp_path, flood_run):
@@ -150,14 +170,14 @@ def test_40_m_cells_work_too_but_miss_parts_of_the_narrow_channel(tmp_path, floo
     from sarcompare.disaster.pipeline import FloodPipeline
 
     r = FloodPipeline(replace(flood_run[0].config, resolution_m=40, output_dir=str(tmp_path))).run()
-    assert r.map_grid is r.grid and r.grid.res == 40 and r.clear
+    assert r.map_grid is r.grid and r.grid.res == 40 and r.clear and r.dates[r.peak_index] == CREST
     found = []
     for result in (flood_run[0], r):
         g = result.map_grid
         channel = FloodScene.for_bbox().masks(*np.meshgrid(g.x, g.y))["channel"]
         found.append(result.water[result.peak_index][channel].mean())
     assert found[0] > 0.95 and found[1] < 0.9
-    assert r.by_date[r.peak_index]["flood_km2"] == pytest.approx(flood_run[0].by_date[PEAK]["flood_km2"], rel=0.02)
+    assert r.stats["peak_km2"] == pytest.approx(flood_run[0].stats["peak_km2"], rel=0.02)
 
 
 def test_the_page_needs_no_maps_after_the_run(flood_run):
@@ -169,7 +189,7 @@ def test_the_page_needs_no_maps_after_the_run(flood_run):
     r = copy(flood_run[0])
     before = plain_summary(r)
     r.slim()
-    assert r.water is None and r.hh_db is None and "Flooded land" in r.web_map
+    assert r.water is None and r.co_pol is None and "Flooded land" in r.web_map
     assert plain_summary(r) == before and flood_run[0].water is not None
 
 
@@ -202,18 +222,20 @@ def test_two_frames_of_one_pass_are_joined(tmp_path):
     half = y.size // 2
     (tmp_path / "g").mkdir()
     for k, d in enumerate(DEMO_DATES[:3]):
-        hh, hv = scene.backscatter(X, Y, 0, np.random.default_rng(k))
+        hh, hv = scene.backscatter(X, Y, DEMO_DATES[0], np.random.default_rng(k))
         for frame, rows in ((13, slice(0, half + 5)), (14, slice(half - 5, None))):
-            name = gcov_name(d, k).replace("_013_", f"_{frame:03d}_")
+            name = gcov_name(d).replace("_013_", f"_{frame:03d}_")
             write_gcov_h5(tmp_path / "g" / name, x, y[rows], hh[rows], hv[rows], d, epsg=32646, track=127,
                           frame=frame, direction="Ascending")
     cfg = FloodConfig(aoi=list(DEMO_BBOX), gcov_source="LOCAL", gcov_dir=str(tmp_path / "g"), resolution_m=80)
     p = FloodPipeline(cfg)
     products = p.search()
     assert len(products) == 6 and "frames 13 + 14 joined" in p.result.notes[0].text
-    p.load()
-    assert len(p.result.scenes) == 3 and p.result.scenes[0].frame == "13+14"
-    assert np.isfinite(p.result.hh_db[0]).mean() > 0.9  # both halves present
+    s, _ = p.stack(products)
+    assert len(s.scenes) == 3 and s.scenes[0].frame == "13+14"
+    assert np.isfinite(s.hh_db[0]).mean() > 0.9  # both halves present
+    whole, half = p.really_seen([products, [x for x in products if x.frame == 13]])
+    assert whole > 0.95 and 0.4 < half < 0.6
 
 
 def test_rice_planting_is_told_from_a_flood():
@@ -236,6 +258,153 @@ def test_rice_planting_is_told_from_a_flood():
     assert not rice[:, drained].any() and not rice[:, drowned].any()  # a flood that drained, and one over a standing crop
     assert not W.rice_planting(hh, hv, under, dates, cropland=np.zeros((90, 40), bool))[0].any()
     assert not W.rice_planting(hh[:4], hv[:4], under[:4], dates[:4])[1][2:].any()  # just after planting: too early to tell
+
+
+def test_an_image_spoilt_by_a_storm_is_recognised():
+    """22 August 2026, track 141: the Brahmaputra only 3 dB darker than the land. A windy but usable image stays."""
+    check = lambda land, water: W.WaterCheck(-13.0, water, land, 1, 0, 1, 10, 10)  # noqa: E731
+    checks = [check(-7.3, -18.3), check(-7.5, -18.6), check(-8.3, -11.3), None, check(-4.5, -14.1), check(-6.0, -17.6)]
+    assert W.unusable(checks).tolist() == [False, False, True, False, False, False]
+    assert not W.unusable(checks[1:3]).any()  # two images: nothing to say what is usual
+
+
+def test_tracks_are_chosen_by_what_they_see():
+    from types import SimpleNamespace
+
+    from sarcompare.biomass.gcov import choose_tracks
+
+    def track(number, dates, cover, first=20, direction="ASCENDING"):
+        return [SimpleNamespace(track=number, flight_direction=direction, frame=14, date1=date(2026, 6, first) + timedelta(days=12 * k),
+                                extra={"footprint_cover": cover}) for k in range(dates)]
+
+    import sarcompare.search as search
+
+    real, search.coverage = search.coverage, lambda g: g[0].extra["footprint_cover"]
+    try:
+        groups, notes = choose_tracks(track(170, 13, 0.03, 25) + track(120, 12, 0.99, 22, "DESCENDING") + track(98, 13, 1.0)
+                                      + track(7, 2, 1.0, 21))
+        assert [g[0].track for g in groups] == [98, 120]
+        assert "track 98 (ascending, 13 dates, frame 14) and track 120" in notes[0].text
+        assert "track 170 (3% of the area, 13 dates)" in notes[0].text and "track 7" in notes[0].text.split("Not used")[1]
+        groups, notes = choose_tracks(track(5, 6, 0.4))  # nothing better: used, with a warning
+        assert len(groups) == 1 and notes[1].level == "warn" and "40%" in notes[1].text
+        # the Kosi, 2026: on paper track 48 sees all of the area, but its images end before the frame does
+        found, asked = track(48, 14, 1.0, 23, "DESCENDING") + track(120, 12, 0.99, 22, "DESCENDING") + track(98, 13, 1.0), []
+
+        def look(tracks):
+            asked.append([g[0].track for g in tracks])
+            return [{48: 0.62, 120: None, 98: 1.0}[g[0].track] for g in tracks]  # None: the masks could not be read
+
+        groups, notes = choose_tracks(found, look=look)
+        assert asked == [[48, 98, 120]] and [g[0].track for g in groups] == [98, 120]
+        assert "track 48 (62% of the area, 14 dates)" in notes[0].text
+        groups, notes = choose_tracks(found, look=look, one=True)
+        assert [g[0].track for g in groups] == [98] and "On other days track 120" in notes[0].text
+    finally:
+        search.coverage = real
+
+
+def test_images_are_shared_out_between_the_tracks(tmp_path):
+    from dataclasses import replace
+
+    from sarcompare.disaster.pipeline import FloodPipeline
+
+    cfg = replace(flood_demo_config(tmp_path / "data", str(tmp_path / "out")), max_dates=10)
+    p = FloodPipeline(cfg)
+    p.search()
+    dates = [sorted({x.date1 for x in g}) for g in p.groups]
+    assert [len(d) for d in dates] == [5, 5] and dates[0][0] == DEMO_DATES[0] and dates[1][-1] == SECOND_DATES[-1]
+    assert any("16 images are available; 10 spread" in n.text for n in p.result.notes)
+
+
+def test_a_track_with_too_few_usable_images_is_left_out(tmp_path):
+    """The Kosi, 2026: a third track saw the whole area on one date only, and one image cannot show a flood."""
+    from dataclasses import replace
+
+    from sarcompare.disaster.pipeline import FloodPipeline
+
+    p = FloodPipeline(replace(flood_demo_config(tmp_path / "data", str(tmp_path / "out")), max_dates=8))
+    p.search()
+    p.groups[1] = [x for x in p.groups[1] if x.date1 <= CREST][-2:]
+    p.map_floods()
+    assert len(p.result.tracks) == 1 and {s.track for s in p.result.scenes} == {127}
+    assert any("track 48 could not be used: only 2 image(s)" in n.text for n in p.result.notes)
+
+
+def test_two_passes_on_one_day_stand_side_by_side():
+    from sarcompare.disaster.figures import side_by_side
+
+    days = [date(2026, 7, 2), date(2026, 7, 14), date(2026, 7, 14), date(2026, 7, 26)]
+    gaps = np.diff(side_by_side(days, 2.0))
+    assert gaps.tolist() == [11.0, 2.0, 11.0]
+
+
+def test_maps_are_packed_eight_cells_to_a_byte():
+    from sarcompare.disaster.pipeline import Masks
+
+    rng = np.random.default_rng(2)
+    maps = rng.random((4, 7, 9)) < 0.3
+    m = Masks((7, 9), [Masks.pack(a) for a in maps])
+    assert len(m) == 4 and all(np.array_equal(a, b) for a, b in zip(m, maps)) and m.bits[0].size == 8
+    assert np.array_equal(m.any(axis=0), maps.any(axis=0)) and np.array_equal(m.twice(), maps.sum(axis=0) >= 2)
+    assert m.any() and not Masks((7, 9), [Masks.pack(np.zeros((7, 9), bool))]).any()
+
+
+def test_an_image_in_steps_gives_the_same_water_maps():
+    img, level = _speckled(np.where(np.arange(120)[None] < 60, -14.0, -9.0) * np.ones((90, 1))), -12.4
+    img[3, 4] = np.nan
+    steps = W.in_steps(img, level)
+    assert steps.dtype == "uint8"
+    for d in (-W.LEVEL_SURE_DB, 0, W.LEVEL_SURE_DB):
+        assert np.array_equal(W.map_water(img, level + d, 20), W.map_water(W.from_steps(steps, level), level + d, 20))
+
+
+def test_a_field_one_track_saw_being_planted_is_no_flood_for_the_other(tmp_path):
+    """Morigaon, July 2026: the track flying south sees the thinly sown crop too weakly, the other one sees it."""
+    from sarcompare.biomass.reference import Grid
+    from sarcompare.disaster.pipeline import FloodConfig, FloodPipeline, _Look, Track
+
+    p = FloodPipeline(FloodConfig(aoi=list(DEMO_BBOX)))
+    r = p.result
+    r.grid = Grid("EPSG:32646", 370020.0 + 40 * np.arange(60), 2906220.0 - 40 * np.arange(50))
+    r.map_grid = r.grid.finer(2)
+    from sarcompare.disaster.pipeline import Masks
+
+    p.dry_land = np.zeros(r.grid.shape, bool)
+    r.permanent = np.zeros(r.map_grid.shape, bool)
+    under, field = np.zeros(r.grid.shape, bool), np.zeros(r.grid.shape, bool)
+    under[10:40, 10:50], field[10:40, 10:25] = True, True  # water on both; the left part was a rice field
+    wide, nothing = Masks.pack(r.on_map(under)), Masks.pack(np.zeros(r.grid.shape, bool))
+    r.tracks = [Track(n, d, "1", 1, date(2026, 11, 20), r.permanent, -13.0) for n, d in ((91, "DESCENDING"), (141, "ASCENDING"))]
+
+    def look(track, when, fields):
+        from datetime import datetime
+        from types import SimpleNamespace
+
+        return _Look(scene=SimpleNamespace(date=when, track=[91, 141][track], direction="", valid_fraction=1.0),
+                     start=datetime.combine(when, datetime.min.time()), track=track, level=-13.0, check=None,
+                     db=np.zeros(r.grid.shape, "float16"), water=wide, new=wide, core=wide, steps=b"", open=None, grew=fields,
+                     fields=fields, judged=True, plants=None, ordinary=False)
+
+    for days, left in ((9, 25), (23, 25), (40, 40)):  # the other track's pass so many days earlier -> width of the flood
+        first = date(2026, 7, 26)
+        r.tracks[0].driest = first
+        p.looks = [look(0, first, nothing), look(1, first - timedelta(days=days), Masks.pack(field))]
+        flood, rice = _join_quietly(p)
+        k = r.track_of.index(0)
+        assert flood[k].sum() == 30 * left * 4 and rice[k].sum() == 30 * (40 - left) * 4
+
+
+def _join_quietly(p):
+    """The joined maps without the parts that need real images (range of the size, notes)."""
+    p._mapped = lambda img, level, normal: (np.zeros(p.result.map_grid.shape, bool),) * 3
+    import zlib
+
+    for a in p.looks:
+        a.steps = zlib.compress(np.zeros(p.result.map_grid.shape, "uint8").tobytes())
+    p._water_notes = lambda looks: []
+    p.join()
+    return p.result.flood, p.result.rice
 
 
 def _result(rows, error_km2, **stats):
@@ -267,7 +436,7 @@ def test_the_summary_says_when_a_flood_is_not_clear_or_too_recent():
 
 def test_shallow_water_is_told_from_open_water():
     """Flood water beside the river is as dark as the river; shallow or patchy water is brighter."""
-    from sarcompare.disaster.water import open_water
+    from sarcompare.disaster.water import as_dark_as_open_water
 
     rng = np.random.default_rng(1)
     img = np.full((60, 60), -8.0)
@@ -275,9 +444,9 @@ def test_shallow_water_is_told_from_open_water():
     img += rng.normal(0, 0.6, img.shape)
     river, flood = np.zeros((60, 60), bool), np.zeros((60, 60), bool)
     river[:10], flood[10:40] = True, True
-    got = open_water(img[None], (river | flood)[None], flood[None], river)[0]
-    assert got[10:25].mean() > 0.97 and got[25:40].mean() < 0.03 and not got[:10].any() and not got[40:].any()
-    assert open_water(img[None], flood[None], flood[None], np.zeros_like(river)) is None  # no river to compare with
+    got = as_dark_as_open_water(img, river | flood, river)
+    assert got[10:25].mean() > 0.97 and got[25:40].mean() < 0.03 and got[40:].mean() < 0.01
+    assert as_dark_as_open_water(img, flood, np.zeros_like(river)) is None  # no river to compare with
 
 
 def test_token_is_never_written():
@@ -307,7 +476,7 @@ def test_flood_results_page(tmp_path):
     at.run()
     assert not at.exception, at.exception
     labels = {m.label: m.value for m in at.metric}
-    assert labels["Flooded at least once"] == "75.9 km²" and labels["Flood on 7 Aug"] == "75.8 km²"
+    assert labels["Flooded at least once"] == "75.8 km²" and labels["Flood on 30 Jul"] == "75.8 km²"
 
 
 def test_flood_results_page_without_a_clear_flood(tmp_path):

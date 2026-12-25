@@ -15,7 +15,7 @@ from sarcompare.demo import DEMO_BBOX
 from sarcompare.products import NISAR, SENTINEL1
 from sarcompare.readers import read_product
 from sarcompare.download import _check_not_login_page, make_session
-from sarcompare.remote import AccessError, is_streamable, open_remote, probe
+from sarcompare.remote import AccessError, RemoteFile, chunk_ranges, is_streamable, open_remote, probe, read_window
 from sarcompare.search import scan_local
 
 
@@ -105,6 +105,71 @@ def test_remote_read_matches_local(server, sensor, folder):
     assert (got.date1, got.date2) == (expected.date1, expected.date2)
     np.testing.assert_array_equal(got.los.values, expected.los.values)
     np.testing.assert_array_equal(got.coherence.values, expected.coherence.values)
+
+
+@pytest.fixture()
+def big_file(tmp_path):
+    """An HDF5 file of many chunks on a server that counts requests and drops the first try of every fifth range."""
+    import h5py
+
+    path, asked = tmp_path / "big.h5", []
+    data = np.random.default_rng(0).random((600, 500)).astype("float32")
+    with h5py.File(path, "w") as h5:
+        h5.create_dataset("layer", data=data, chunks=(64, 64), compression="gzip", shuffle=True)
+
+    class Shaky(RangeHandler):
+        def do_GET(self):
+            rng = self.headers.get("Range")
+            asked.append(rng)
+            if len(asked) % 5 == 0 and asked.count(rng) == 1:
+                self.send_error(503)
+                return
+            super().do_GET()
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(Shaky, directory=str(tmp_path)))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{httpd.server_address[1]}/big.h5", path, data, asked
+    httpd.shutdown()
+
+
+def test_all_chunks_of_an_area_are_fetched_at_once(big_file, monkeypatch):
+    import h5py
+
+    import sarcompare.remote as R
+
+    monkeypatch.setattr(R.time, "sleep", lambda s: None)
+    monkeypatch.setattr(RemoteFile, "GAP", 0)
+    url, path, data, asked = big_file
+    rows, cols = slice(100, 400), slice(70, 330)
+    with RemoteFile(url, path.stat().st_size, block_size=4096) as f, h5py.File(f, "r") as h5:
+        ranges = chunk_ranges(h5["layer"], rows, cols)
+        assert len(ranges) == 6 * 5  # chunk rows 1-6, chunk columns 1-5
+        before = len(asked)
+        np.testing.assert_array_equal(read_window(h5["layer"], rows, cols, f), data[rows, cols])
+        fetched = {r for r in asked[before:]}
+        assert len(fetched) == 6  # the chunks of a row lie next to each other: one request for each row
+        assert not f._parts  # and let go of afterwards
+        np.testing.assert_array_equal(h5["layer"][500:520, 10:40], data[500:520, 10:40])  # block by block works as well
+
+
+def test_a_remote_file_reads_like_a_local_one(big_file, monkeypatch):
+    import sarcompare.remote as R
+
+    monkeypatch.setattr(R.time, "sleep", lambda s: None)
+    url, path, _, _ = big_file
+    whole = path.read_bytes()
+    with RemoteFile(url, len(whole), block_size=1000) as f:
+        assert f.seekable() and f.read(10) == whole[:10] and f.tell() == 10
+        f.seek(-1500, 2)
+        assert f.read() == whole[-1500:] and f.read(5) == b""
+        f.seek(990)
+        assert f.read(2020) == whole[990:3010]  # across three blocks
+        f.prefetch([(5000, 300), (5300, 200), (9000, 10)])
+        f.seek(5100)
+        assert f.read(350) == whole[5100:5450]
+    gone = RemoteFile(url.replace("big", "missing"), 100)
+    with pytest.raises(OSError, match="HTTP 404"):
+        gone.read(10)
 
 
 def test_probe_reports_http_errors(server):

@@ -23,6 +23,7 @@ import numpy as np
 from ..aoi import AOI
 from ..notes import INFO, WARN, Note
 from ..products import NISAR, WAVELENGTH_NISAR_L, pair_dates_from_name
+from ..remote import read_window
 from .base import (Interferogram, aoi_slices, apply_fill, component_note, decode, fix_components, make_da,
                    source_name)
 
@@ -65,13 +66,13 @@ def _epsg(h5: h5py.File, group: str) -> int:
     return int(np.asarray(ds[()]).ravel()[0])
 
 
-def _decode_gunw_mask(ds: h5py.Dataset, rows: slice, cols: slice) -> np.ndarray:
+def _decode_gunw_mask(ds: h5py.Dataset, rows: slice, cols: slice, source=None) -> np.ndarray:
     """True where both acquisitions have valid data and the pixel is not water.
 
     GUNW ``mask`` layout (as decoded by MintPy's prep_nisar): low byte = W*100 + R*10 + S, where W=1 marks
     water and R/S are the reference/secondary subswath numbers (0 = no valid sample).
     """
-    raw = ds[rows, cols]
+    raw = read_window(ds, rows, cols, source)
     fill = ds.attrs.get("_FillValue")
     ok = np.ones(raw.shape, bool)
     if fill is not None:
@@ -154,18 +155,18 @@ def read_nisar_gunw(path, aoi: AOI, polarization: str | None = None, apply_ionos
         rows, cols = aoi_slices(x, y, bounds)
 
         phase_ds = h5[phase_path]
-        phase = apply_fill(phase_ds[rows, cols], phase_ds.attrs.get("_FillValue"))
+        phase = apply_fill(read_window(phase_ds, rows, cols, path), phase_ds.attrs.get("_FillValue"))
         coh_path = f"{pol_group}/coherenceMagnitude"
-        coh = apply_fill(h5[coh_path][rows, cols], h5[coh_path].attrs.get("_FillValue")) if coh_path in h5 \
+        coh = apply_fill(read_window(h5[coh_path], rows, cols, path), h5[coh_path].attrs.get("_FillValue")) if coh_path in h5 \
             else np.full_like(phase, np.nan)
         mask_path = _sibling_upwards(h5, pol_group, "mask")
         if mask_path is not None:
-            valid = _decode_gunw_mask(h5[mask_path], rows, cols)
+            valid = _decode_gunw_mask(h5[mask_path], rows, cols, path)
             if valid.shape == phase.shape:
                 phase = np.where(valid, phase, np.nan)
         cc_path = f"{pol_group}/connectedComponents"
         if cc_path in h5:
-            cc = h5[cc_path][rows, cols]
+            cc = read_window(h5[cc_path], rows, cols, path)
             cc_fill = h5[cc_path].attrs.get("_FillValue")
             if cc_fill is not None:
                 cc = np.where(cc == np.asarray(cc_fill).ravel()[0], 0, cc)
@@ -174,7 +175,7 @@ def read_nisar_gunw(path, aoi: AOI, polarization: str | None = None, apply_ionos
         iono_std_mm = spread_before = spread_after = iono_tilt = None
         to_mm = WAVELENGTH_NISAR_L / (4 * np.pi) * 1000
         if iono_path in h5:
-            iono = apply_fill(h5[iono_path][rows, cols], h5[iono_path].attrs.get("_FillValue"))
+            iono = apply_fill(read_window(h5[iono_path], rows, cols, path), h5[iono_path].attrs.get("_FillValue"))
             if iono.shape == phase.shape:
                 iono_std_mm = float(np.nanstd(iono) * to_mm)
                 from ..processing import pair_tilt

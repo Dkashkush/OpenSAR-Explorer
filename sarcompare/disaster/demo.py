@@ -3,12 +3,13 @@
 stand-ins for the JRC Global Surface Water occurrence, the HRSL population map and ESA WorldCover. Clearly labelled
 synthetic: not a real place.
 
-A meandering river crosses farmland with villages; forest to the north, grassland to the south. The monsoon flood
-rises on the third image, peaks on the fourth and fifth (reaching a village and land that rarely floods, standing
-under the riverside forest and between reeds, and filling an old river arm only 60 m wide), recedes on the sixth and is
-gone by the last image. On the sixth image wind roughens the water, which brightens it. A look-alike must not be reported: well away from the river, farmers fill rice
-fields with water on the second image and plant them, and the young crop's stems then brighten HH far above HV (the real
-lesson from the Kosi plain in July 2026).
+A meandering river crosses farmland with villages; forest to the north, grassland to the south. The monsoon flood rises in
+mid-July and is gone by the end of August. Two tracks see it, one flying north and one flying south, four days apart. The
+crest falls between two passes of the first track; only the second one catches it, on 30 July, when the water reaches a village
+and land that rarely floods, stands under the riverside forest and between reeds, and fills an old river arm only 60 m wide
+(the real lesson from the Kosi in September 2026). Three things must not mislead the app: on 19 August wind roughens the water
+and brightens it; on 11 August a storm spoils a whole image; and well away from the river, farmers fill rice fields with water
+early in July, whose young crop then brightens HH far above HV (the real lesson from the Kosi plain in July 2026).
 """
 
 from __future__ import annotations
@@ -23,12 +24,16 @@ from pyproj import Transformer
 from ..biomass.demo import _geo_grid, _write_tif, write_gcov_h5
 
 DEMO_BBOX = (91.70, 26.15, 91.84, 26.27)
-DEMO_VERSION = "3"
-DEMO_DATES = [date(2026, 6, 20) + timedelta(days=12 * k) for k in range(8)]
-FLOOD_REACH_M = [0, 0, 1500, 3000, 3000, 1500, 0, 0]  # how far from the river the water reaches, per image
-PEAK = 3
+DEMO_VERSION = "4"
+FIRST_DAY = date(2026, 6, 20)
+DEMO_DATES = [FIRST_DAY + timedelta(days=12 * k) for k in range(8)]  # the first track, flying north
+SECOND_DATES = [d + timedelta(days=4) for d in DEMO_DATES]  # the second one, flying south
+CREST = date(2026, 7, 30)  # seen by the second track only
+FLOOD_REACH_M = dict(zip(sorted(DEMO_DATES + SECOND_DATES),  # how far from the river the water reaches on each pass
+                         [0, 0, 0, 0, 1500, 2000, 2600, 3000, 2600, 2200, 1500, 800, 0, 0, 0, 0]))
+WINDY, STORM = DEMO_DATES[5], SECOND_DATES[4]
 CHANNEL_M = 60  # width of the old river arm
-PADDY_DB = [(-10, -17), (-19, -26), (-18, -25), (-12, -21), (-7, -20), (-3, -18), (-1.5, -17), (-1, -16.5)]  # HH, HV per image
+PADDY_DB = [(-10, -17), (-19, -26), (-18, -25), (-12, -21), (-7, -20), (-3, -18), (-1.5, -17), (-1, -16.5)]  # HH, HV every 12 days
 CRS = "EPSG:32646"
 
 
@@ -69,41 +74,47 @@ class FloodScene:
         return dict(river=river, village=village, forest=forest, forest_strip=forest_strip & ~village, grass=grass,
                     crop=crop, paddy=paddy, seasonal=seasonal, reeds=reeds, channel=channel)
 
-    def backscatter(self, x, y, k: int, rng) -> tuple[np.ndarray, np.ndarray]:
-        """HH and HV (linear power) on image ``k``, with speckle."""
-        m = self.masks(x, y)
+    def backscatter(self, x, y, when: date, rng) -> tuple[np.ndarray, np.ndarray]:
+        """HH and HV (linear power) on the pass of that day, with speckle."""
+        m, reach = self.masks(x, y), FLOOD_REACH_M[when]
         d = np.abs(self.distance(x, y))
+        weeks = (when - FIRST_DAY).days / 12
+        paddy = [np.interp(weeks, range(len(PADDY_DB)), [v[i] for v in PADDY_DB]) for i in (0, 1)]
         db_hh = np.select([m["village"], m["forest"], m["grass"]], [0.0, -7.0, -11.0], -8.0)
         db_hv = np.select([m["village"], m["forest"], m["grass"]], [-8.0, -11.0, -18.0], -15.0)
-        db_hh, db_hv = (np.where(m["paddy"], v, a) for v, a in zip(PADDY_DB[k], (db_hh, db_hv)))
-        wet = m["river"] | ((d < FLOOD_REACH_M[k]) & ~m["forest"] & ~m["village"] if FLOOD_REACH_M[k] else m["river"])
-        if FLOOD_REACH_M[k] >= 3000:
+        db_hh, db_hv = (np.where(m["paddy"], v, a) for v, a in zip(paddy, (db_hh, db_hv)))
+        wet = m["river"] | ((d < reach) & ~m["forest"] & ~m["village"])
+        if reach >= 3000:
             wet |= m["village"] & (d < 3000) & (d > 2000)  # the low part of a village goes under
             wet |= m["channel"]
-        rough = 6.0 if k == 5 else 0.0  # wind on the water
+        rough = {WINDY: 6.0, STORM: 12.0}.get(when, 0.0)  # wind on the water
         db_hh = np.where(wet, -22.0 + rough, db_hh)
         db_hv = np.where(wet, -28.0 + rough, db_hv)
-        if FLOOD_REACH_M[k] >= 3000:  # water under the riverside forest: double bounce brightens HH
+        if reach >= 3000:  # water under the riverside forest: double bounce brightens HH
             db_hh = np.where(m["forest_strip"], db_hh + 5.0, db_hh)
             db_hh, db_hv = (np.where(m["reeds"], a - 4.5, a) for a in (db_hh, db_hv))  # and between reeds: both fall
+        if when in SECOND_DATES:  # another angle: everything a little brighter
+            db_hh, db_hv = db_hh + 1.0, db_hv + 1.0
         looks = 4.8
         sp = rng.gamma(looks, 1 / looks, size=(2,) + np.shape(x))
         return (10 ** (db_hh / 10) * sp[0]).astype("float32"), (10 ** (db_hv / 10) * sp[1]).astype("float32")
 
 
-def gcov_name(d: date, k: int) -> str:
-    return (f"NISAR_L2_PR_GCOV_{30 + k:03d}_127_A_013_4005_DHDH_A_{d:%Y%m%d}T235417_{d:%Y%m%d}T235451_P05036_N_F_J_"
-            "001.h5")
+def gcov_name(d: date) -> str:
+    track, hour = ("048_D_075", "1259") if d in SECOND_DATES else ("127_A_013", "2354")
+    return (f"NISAR_L2_PR_GCOV_{23 + (d - FIRST_DAY).days // 12:03d}_{track}_4005_DHDH_A_{d:%Y%m%d}T{hour}17_{d:%Y%m%d}T{hour}51_"
+            "P05036_N_F_J_001.h5")
 
 
-def write_gcov(path: Path, scene: FloodScene, d: date, k: int, bbox=DEMO_BBOX, res=20.0, seed=7) -> None:
+def write_gcov(path: Path, scene: FloodScene, d: date, bbox=DEMO_BBOX, res=20.0, seed=7) -> None:
     tr = Transformer.from_crs("EPSG:4326", CRS, always_xy=True)
     xs, ys = tr.transform([bbox[0], bbox[2], bbox[0], bbox[2]], [bbox[1], bbox[1], bbox[3], bbox[3]])
     x = np.arange(np.floor(min(xs) / res) * res - 1000, max(xs) + 1000, res) + res / 2
     y = np.arange(np.ceil(max(ys) / res) * res + 1000, min(ys) - 1000, -res) - res / 2
     X, Y = np.meshgrid(x, y)
-    hh, hv = scene.backscatter(X, Y, k, np.random.default_rng(seed + 17 * k))
-    write_gcov_h5(path, x, y, hh, hv, d, epsg=32646, track=127, frame=13, direction="Ascending")
+    hh, hv = scene.backscatter(X, Y, d, np.random.default_rng(seed + (d - FIRST_DAY).days))
+    track, frame, direction = (48, 75, "Descending") if d in SECOND_DATES else (127, 13, "Ascending")
+    write_gcov_h5(path, x, y, hh, hv, d, epsg=32646, track=track, frame=frame, direction=direction)
 
 
 def write_references(folder: Path, scene: FloodScene, bbox=DEMO_BBOX, seed=7) -> dict:
@@ -147,8 +158,8 @@ def make_flood_demo(root: str | Path = "data/demo_flood", seed: int = 7) -> tupl
     (tmp / "gcov").mkdir(parents=True)
     (tmp / "reference").mkdir()
     scene = FloodScene.for_bbox()
-    for k, d in enumerate(DEMO_DATES):
-        write_gcov(tmp / "gcov" / gcov_name(d, k), scene, d, k, seed=seed)
+    for d in FLOOD_REACH_M:
+        write_gcov(tmp / "gcov" / gcov_name(d), scene, d, seed=seed)
     refs = write_references(tmp / "reference", scene, seed=seed)
     final = {k: str(root / "reference" / Path(v).name) for k, v in refs.items()}
     (tmp / "references.json").write_text(json.dumps(final))

@@ -52,11 +52,11 @@ def flood(r) -> np.ndarray:
     k = r.peak_index
     img = np.full((*r.water[k].shape, 3), rgb("#dfe5d6"), "float32")
     paint(img, np.nan_to_num(r.ref["population"]) > 1, "#f7ead6")
-    paint(img, r.on_map(np.nan_to_num(r.hh_db[r.ref_index]) > -7.5), "#b9cdb0", 0.8)
+    paint(img, r.on_map(np.nan_to_num(r.co_pol[r.ref_index]) > -7.5), "#b9cdb0", 0.8)
     paint(img, r.flooded_veg[k], TREES)
     paint(img, r.rice.any(axis=0), PADDY)
     paint(img, r.water[k], FLOOD)
-    paint(img, r.permanent | r.water[r.ref_index], RIVER)
+    paint(img, r.normal, RIVER)
     return img + grain(r.water[k].shape)
 
 

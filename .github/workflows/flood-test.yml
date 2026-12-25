@@ -24,15 +24,19 @@ on:
         description: "Last date (YYYY-MM-DD, blank = today)"
         default: ""
       max_dates:
-        description: "Acquisition dates to use (spread over the period)"
+        description: "Images to use in all (spread over the tracks and the period)"
         type: choice
-        options: ["6", "10", "14", "18"]
-        default: "14"
+        options: ["10", "20", "30", "60"]
+        default: "60"
       direction:
         description: "Satellite pass"
         type: choice
         options: [any, ASCENDING, DESCENDING]
         default: any
+      one_track:
+        description: "Only the best track"
+        type: boolean
+        default: false
 
 concurrency:  # one queue per place: runs for different places go in parallel
   group: flood-test-${{ inputs.site }}
@@ -50,6 +54,7 @@ jobs:
       END: ${{ inputs.end }}
       MAX_DATES: ${{ inputs.max_dates }}
       DIRECTION: ${{ inputs.direction }}
+      ONE_TRACK: ${{ inputs.one_track }}
     steps:
       - name: Check the inputs and the Earthdata token
         run: |
@@ -88,6 +93,7 @@ jobs:
           extra=""
           [ -n "$END" ] && extra="$extra --end $END"
           [ "$DIRECTION" != any ] && extra="$extra --direction $DIRECTION"
+          [ "$ONE_TRACK" = true ] && extra="$extra --one-track"
           sarcompare --debug flood --bbox $BBOX --name "$SITE" --start "$START" --max-dates "$MAX_DATES" $extra
 
       - name: Results summary
@@ -106,11 +112,18 @@ jobs:
                   return "n/a" if v is None or v != v else f"{v:,.{nd}f}"
               st, imgs = m["stats"], m["images"]
               out.append(f"## {site}: floods, real NISAR GCOV\n")
-              out.append(f"{len(imgs)} dates, {imgs[0]['date']} to {imgs[-1]['date']}, track {imgs[0]['track']} "
-                         f"{(imgs[0]['direction'] or '').lower()}, frames {sorted({str(i['frame']) for i in imgs})}; "
-                         f"driest image {m['driest_image']}\n")
+              out.append(f"{len(imgs)} images, {imgs[0]['date']} to {imgs[-1]['date']}: " + "; ".join(
+                  f"track {t['track']} {(t['direction'] or '').lower()}, {t['images']} images, frames {t['frames']}, driest "
+                  f"{t['driest_image']}, water level {t['water_level_db']} dB, looks like water by mistake {t['error_km2']} km²"
+                  for t in m["tracks"]) + "\n")
               out.append("| | |\n|---|---|")
-              for k, label, nd in (("flood_max_km2", "Flooded at least once (km²)", 1), ("peak_date", "Largest flood", None),
+              look = st.pop("second_look", None)
+              if look:
+                  st["second_look"] = (f"{look['share']:.0%} of it under water on track {look['track']}, {look['date']} "
+                                       f"({look['days']:+d} days)")
+              for k, label, nd in (("flood_max_km2", "Flooded at least once (km²)", 1),
+                                   ("flood_twice_km2", "on two images or more (km²)", 1), ("peak_date", "Largest flood", None),
+                                   ("second_look", "Another track within 4 days", None),
                                    ("peak_km2", "Largest flood (km²)", 1), ("peak_range_km2", "with a water level 0.5 dB lower, higher (km²)", None),
                                    ("peak_open_km2", "of it open water (km²)", 1), ("peak_people", "People in or beside it", 0),
                                    ("error_km2", "Dry land that looks like water by mistake on an ordinary image (km²)", 1),
@@ -127,11 +140,12 @@ jobs:
                   v = " to ".join(f(x, 0) for x in v) if isinstance(v, list) else v if nd is None else f(v, nd)
                   out.append(f"| {label} | {v} |")
               out.append("\n### Image by image\n")
-              out.append("| image | water km² | flood km² | of it open water km² | rice planting km² | people | cropland ha | water under plants km² | level dB | valid |")
-              out.append("|---|---|---|---|---|---|---|---|---|---|")
+              out.append("| image | track | water km² | flood km² | of it open water km² | rice planting km² | people | cropland ha | water under plants km² | level dB | valid |")
+              out.append("|---|---|---|---|---|---|---|---|---|---|---|")
               for i, d in enumerate(m["by_date"]):
                   lvl = m["water_levels_db"][i] if i < len(m["water_levels_db"]) else None
-                  out.append(f"| {d['date']}{' (driest)' if d['date'] == m['driest_image'] else ''} | {f(d['water_km2'])} | "
+                  dry = any(d["track"] == t["track"] and d["date"] == t["driest_image"] for t in m["tracks"])
+                  out.append(f"| {d['date']}{' (driest)' if dry else ''} | {d['track']} | {f(d['water_km2'])} | "
                              f"{f(d['flood_km2'])} | {f(d['open_km2'])} | {f(d['rice_km2'])} | {f(d['people'], 0)} | {f(d['cropland_ha'], 0)} | "
                              f"{f(d['flooded_veg_km2'])} | {lvl} | {imgs[i]['valid_fraction']} |")
               if m["zones"]:

@@ -35,6 +35,10 @@ what a monsoon flood is.
 Rice planting. Farmers fill rice fields with water for planting, and the fields go as dark as in a flood. The images
 that follow tell the two apart: the young crop's upright stems stand in water and send HH straight back, so HH rises
 within weeks to far above HV. After a flood it only returns to where it was. Such fields are counted apart.
+
+Several tracks. NISAR comes back over the same track every 12 days; neighbouring tracks see the same ground on other days,
+from another side and at another angle, which changes the brightness of everything. So each track is judged by itself: its
+own water level, its own driest image, its own look at the crops. Only what follows from it is put together.
 """
 
 from __future__ import annotations
@@ -46,10 +50,10 @@ import numpy as np
 
 from ..biomass.analysis import separate, spatial_blocks
 
-__all__ = ["WaterCheck", "check_image", "clean", "common_levels", "despeckle", "drier_images", "duration_days",
-           "flooded_vegetation", "map_water", "median_db", "new_water", "open_water", "ordinary_error", "patches",
-           "reference_classes", "reference_index", "rice_planting", "score", "spatial_blocks", "stable_thresholds",
-           "water_maps", "water_under_plants"]
+__all__ = ["WaterCheck", "as_dark_as_open_water", "check_image", "clean", "common_levels", "crop_after", "despeckle",
+           "drier_images", "duration_days", "flooded_vegetation", "from_steps", "in_steps", "map_water", "median_db", "new_water", "ordinary_error",
+           "patches", "planted", "reference_classes", "reference_index", "rice_planting", "score", "spatial_blocks",
+           "stable_thresholds", "unusable", "water_maps", "water_under_plants"]
 
 SQUARE = np.ones((3, 3), bool)
 
@@ -109,6 +113,19 @@ def check_image(hh_db: np.ndarray, water: np.ndarray, land: np.ndarray, test: np
     return WaterCheck(thr, sep.cleared_db, sep.forest_db, det, fa, (det + 1 - fa) / 2, sep.n_cleared, sep.n_forest)
 
 
+CONTRAST = 0.5  # an image needs this share of the usual contrast between dry land and water
+
+
+def unusable(checks: list[WaterCheck | None]) -> np.ndarray:
+    """The images on which water hardly differs from land: strong wind or heavy rain had roughened it. On 22 August 2026 the
+    Brahmaputra was 7 dB brighter than usual, only 3 dB darker than the land (usually 11); taken for a dry day, such an
+    image would spoil the comparison with all the others."""
+    gap = np.array([c.land_db - c.water_db if c is not None else np.nan for c in checks], dtype="float64")
+    if np.isfinite(gap).sum() < 3:
+        return np.zeros(len(checks), bool)
+    return np.nan_to_num(gap, nan=np.inf) < CONTRAST * np.nanmedian(gap)
+
+
 def stable_thresholds(checks: list[WaterCheck | None], max_shift_db: float = 1.0) -> tuple[np.ndarray, float]:
     """One HH level per image: each image's own, kept within ``max_shift_db`` of the median over the images (an image
     with too little known water or land uses the median). Returns (levels, median)."""
@@ -166,8 +183,20 @@ LEVEL_SURE_DB = 0.5  # how well the level is known: the flood's size is also giv
 LOOKS_20M = 10.0  # speckle of a 20 m cell of NISAR GCOV, as equivalent looks; larger cells average more
 
 
+def strips(rows: int, around: int, at_once: int = 400):
+    """The rows of a map in strips, to need little memory: the rows to work on, with ``around`` more on either side where
+    there are any (as far as the result of a cell depends on others), and which rows of that result to keep."""
+    for a in range(0, rows, at_once):
+        b, begin = min(a + at_once, rows), max(a - around, 0)
+        yield slice(begin, min(b + around, rows)), slice(a - begin, b - begin)
+
+
 def despeckle(db: np.ndarray, cell_m: float) -> np.ndarray:
     """A 3 x 3 Lee filter (dB in, dB out): even ground is smoothed, while edges and narrow channels stay sharp."""
+    return np.concatenate([_lee(db[rows], cell_m)[keep] for rows, keep in strips(len(db), 2)])
+
+
+def _lee(db: np.ndarray, cell_m: float) -> np.ndarray:
     from scipy.ndimage import uniform_filter
 
     ok = np.isfinite(db)
@@ -178,6 +207,24 @@ def despeckle(db: np.ndarray, cell_m: float) -> np.ndarray:
     noise = 1 / (LOOKS_20M * (cell_m / 20) ** 2)
     keep = np.clip((spread - noise) / np.maximum(spread * (1 + noise), 1e-12), 0, 1)
     return np.where(ok, 10 * np.log10(np.maximum(mean + keep * (p - mean), 1e-6)), np.nan).astype("float32")
+
+
+STEPS = np.array([-CORE_DB - LEVEL_SURE_DB, -CORE_DB, -CORE_DB + LEVEL_SURE_DB, -LEVEL_SURE_DB, 0, LEVEL_SURE_DB])
+
+
+def in_steps(img_db: np.ndarray, level: float) -> np.ndarray:
+    """All that the water maps for this level, and for one a little lower or higher, need to know about an image: between
+    which of the limits (``STEPS`` around the level) each cell lies. One byte per cell."""
+    out = np.zeros(img_db.shape, "uint8")
+    for step in STEPS:
+        out += ~(img_db < level + step)  # a gap counts as bright, like in the maps
+    return out
+
+
+def from_steps(steps: np.ndarray, level: float) -> np.ndarray:
+    """An image that gives the same water maps as the one ``in_steps`` was made from."""
+    middle = np.concatenate([[STEPS[0] - 1], (STEPS[1:] + STEPS[:-1]) / 2, [STEPS[-1] + 1]])
+    return (level + middle).astype("float32")[steps]
 
 
 def patches(mask: np.ndarray, core: np.ndarray, cell_m: float) -> np.ndarray:
@@ -265,18 +312,13 @@ def drier_images(water: np.ndarray, valid: np.ndarray) -> np.ndarray:
 OPEN_WATER_DB = 3.0  # on NISAR's 2026 monsoon images of Morigaon, 91-98 % of river and lake cells lie this near their median
 
 
-def open_water(cube_db: np.ndarray, water: np.ndarray, flood: np.ndarray, permanent: np.ndarray,
-               tol_db: float = OPEN_WATER_DB) -> np.ndarray | None:
-    """Flood cells about as dark as the rivers and lakes on the same image, shape (date, y, x). The other flood cells
-    are shallow or patchy water. None when an image shows too little known water to compare with."""
-    out = np.zeros_like(flood)
-    for k, img in enumerate(cube_db):
-        img = img.astype("float32")  # maps may come in half precision
-        known = img[permanent & water[k] & np.isfinite(img)]
-        if known.size < 100:
-            return None
-        out[k] = flood[k] & (img <= np.median(known) + tol_db)
-    return out
+def as_dark_as_open_water(img_db: np.ndarray, water: np.ndarray, permanent: np.ndarray,
+                          tol_db: float = OPEN_WATER_DB) -> np.ndarray | None:
+    """The cells of one image about as dark as its rivers and lakes; other water is shallow or patchy. None when the image
+    shows too little known water to compare with."""
+    img = img_db.astype("float32")  # maps may come in half precision
+    known = img[permanent & water & np.isfinite(img)]
+    return img <= np.median(known) + tol_db if known.size >= 100 else None
 
 
 RICE_GAP_DB = 12.0  # HH this far above HV: upright stems standing in water
@@ -298,38 +340,51 @@ def stems_in_water(hh_db: np.ndarray, hv_db: np.ndarray) -> np.ndarray:
     return np.stack([np.nan_to_num(_calm(a) - _calm(b), nan=-99) >= RICE_GAP_DB for a, b in zip(hh_db, hv_db)])
 
 
+def crop_after(hh_db: np.ndarray, hv_db: np.ndarray, dates: list,
+               cropland: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """For each image, the cells on which a young rice crop shows up afterwards, and whether that can be told at all.
+
+    An image can be judged only when another follows 36 to 120 days later. A cell that showed such a crop before was a
+    standing crop, and does not count: if it goes dark it really went under. All images must be of one track."""
+    t = np.array([np.datetime64(d, "D").astype("int64") for d in dates])
+    hh, stems = np.stack([_calm(a) for a in hh_db]), stems_in_water(hh_db, hv_db)
+    grew, judged = np.zeros(hh.shape, bool), np.zeros(len(t), bool)
+    for k in range(len(t)):
+        after = np.flatnonzero((t > t[k]) & (t <= t[k] + RICE_WITHIN))
+        judged[k] = len(after) > 0 and t[after[-1]] - t[k] >= RICE_WAIT
+        if judged[k]:
+            for j in after:
+                grew[k] |= stems[j] & (np.nan_to_num(hh[j] - hh[k], nan=-99) >= RICE_RISE_DB)
+            grew[k] &= ~stems[:k].any(axis=0)
+            if cropland is not None:
+                grew[k] &= cropland
+    return grew, judged
+
+
+def planted(grew: np.ndarray, under: np.ndarray, cells: int = 5) -> np.ndarray:
+    """The cells under water that were fields being planted: the majority of the water around them, within ``cells`` x
+    ``cells``, turned into a crop."""
+    from scipy.ndimage import uniform_filter
+
+    near = uniform_filter((grew & under).astype("float32"), cells)
+    return under & (near > 1e-6) & (near >= 0.5 * uniform_filter(under.astype("float32"), cells))
+
+
 def rice_planting(hh_db: np.ndarray, hv_db: np.ndarray, flood: np.ndarray, dates: list,
                   cropland: np.ndarray | None = None, cells: int = 5) -> tuple[np.ndarray, np.ndarray]:
     """Flood cells that were fields being planted with rice, and the images for which that can be told.
 
-    An image can be judged only when another follows 36 to 120 days later. A cell that showed such a crop before it went
-    dark was a standing crop that really went under, and stays a flood. The majority within ``cells`` x ``cells`` decides.
-
     Checked against Sentinel-2 photographs of the 2026 monsoon. On the Kosi plain (Bihar) this takes out 348 of the
     386 km² of "flood" of 26 July: bare fields on 25 July, green on 19 August, harvested by 12 November. Around Morigaon
-    (Assam), where the camera saw a real flood in August, it takes out 49 of 300 km², harvested by 26 November. Between
-    11 and 13 dB the first figure lies between 352 and 336 km², the second between 84 and 22, so where rice is sown thinly
-    some of it is missed.
+    (Assam), where the camera saw a real flood in August, one track by itself takes out 49 of 300 km². Rice is sown thinly
+    there, and the track that looks from the other side sees another 48 km² of it: green in September and harvested by late
+    November like the rest. That is why the tracks share what they know about rice (``RICE_SHARED``).
     """
-    from scipy.ndimage import uniform_filter
+    grew, judged = crop_after(hh_db, hv_db, dates, cropland)
+    return np.stack([planted(g, f, cells) if j else np.zeros_like(f) for g, f, j in zip(grew, flood, judged)]), judged
 
-    t = np.array([np.datetime64(d, "D").astype("int64") for d in dates])
-    hh, stems = np.stack([_calm(a) for a in hh_db]), stems_in_water(hh_db, hv_db)
-    rice, judged = np.zeros_like(flood), np.zeros(len(t), bool)
-    for k in range(len(t)):
-        after = np.flatnonzero((t > t[k]) & (t <= t[k] + RICE_WITHIN))
-        judged[k] = len(after) > 0 and t[after[-1]] - t[k] >= RICE_WAIT
-        if not judged[k] or not flood[k].any():
-            continue
-        grew = np.zeros(flood[k].shape, bool)
-        for j in after:
-            grew |= stems[j] & (np.nan_to_num(hh[j] - hh[k], nan=-99) >= RICE_RISE_DB)
-        grew &= flood[k] & ~stems[:k].any(axis=0)
-        if cropland is not None:
-            grew &= cropland
-        near = uniform_filter(grew.astype("float32"), cells)
-        rice[k] = flood[k] & (near > 1e-6) & (near >= 0.5 * uniform_filter(flood[k].astype("float32"), cells))
-    return rice, judged
+
+RICE_SHARED = 24  # days: a field that one track saw being planted was not flooded on another track's image this close to it
 
 
 PLANTS_DROP_HH, PLANTS_DROP_HV = 3.0, 2.0  # how far both channels fall below the dry images when plants stand in water
@@ -386,7 +441,7 @@ def days_per_image(dates: list) -> np.ndarray:
 
 def duration_days(flags: np.ndarray, dates: list) -> np.ndarray:
     """Days each cell was seen flooded; cells never flagged get 0."""
-    out = np.zeros(flags.shape[1:], "float32")
+    out = np.zeros(np.shape(flags[0]), "float32")
     for f, w in zip(flags, days_per_image(dates)):
         out[f] += w
     return out

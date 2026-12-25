@@ -814,6 +814,10 @@ def page_learn():
             "Surface Water record shows as always wet, and checks itself on part of the area it did not learn from."
             "\n\n- **Flood** = water that is not there on the driest image of the period and is not a permanent river "
             "or lake. On a floodplain this includes the seasonal spreading of the river.\n"
+            "- **Every pass counts**: NISAR comes back over the same track every 12 days, and other tracks see the same ground "
+            "on days in between, from another side. The app uses all tracks that cover your area, so it is more likely to "
+            "catch the peak. It judges each track by itself, because everything looks a little brighter or darker from "
+            "another angle, and then puts the images in order of time.\n"
             "- **Rice fields** are filled with water for planting, in India mostly from June to August, and look like a "
             "flood. The images that follow give them away: the young crop's upright stems stand in water and send the "
             "wave straight back, so within weeks the HH echo rises far above HV. A drained field does not do that. The "
@@ -956,7 +960,7 @@ def page_help():
             "Open water is the darkest surface in a radar image. On **Disasters**, the app learns how dark water is "
             "in your area from rivers and lakes the 40-year JRC Global Surface Water record shows as always wet, "
             "maps water on every NISAR image, and calls water a flood where it is not there on the driest image of "
-            "the period and is not a permanent river or lake. It checks itself on 30 % of the area it did not learn "
+            "the same track and is not a permanent river or lake. It checks itself on 30 % of the area it did not learn "
             "from, and counts people (HRSL map), cropland and built-up land (ESA WorldCover) in the flooded area."),
         "Is all the flooded land really a flood?": (
             "Not always. Farmers fill rice fields with water for planting, in India mostly from June to August, and one "
@@ -971,6 +975,11 @@ def page_help():
             "dark enough to count as flood: around Morigaon in September, almost half of the flooded land looked green from "
             "above and still stood in water. Where the sign is weaker, the app shows **possible water under plants** apart "
             "and does not count it as flood, because only about half of such land was really wet."),
+        "How often does NISAR see my area?": (
+            "Each track repeats after 12 days. A place lies under at least two of them, one flying north and one flying south, "
+            "and the app uses every track that covers your area. Around Morigaon and along the Kosi this gives two images two "
+            "or three days apart, then none for nine or ten days. A short flood can fall into that gap, so the largest flood "
+            "in the results is the largest one that NISAR saw."),
         "Can it warn me about a flood?": (
             "No. Satellites pass every few days, so the maps show where water was at each pass, after the fact. Flood "
             "warnings come from the India Meteorological Department (IMD), the Central Water Commission (CWC) and "

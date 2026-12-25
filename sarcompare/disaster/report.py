@@ -14,6 +14,9 @@ from . import reference as R
 from . import water as W
 
 
+ARROWS = {"ASCENDING": "↑", "DESCENDING": "↓"}  # flying north, flying south
+
+
 def plain_summary(r) -> list[tuple[str, str]]:
     from .pipeline import unclear_text, water_texts
 
@@ -38,7 +41,8 @@ def plain_summary(r) -> list[tuple[str, str]]:
         if st.get("built_max_ha"):
             extra.append(f"{st['built_max_ha']:,.0f} ha of built-up land")
         total = (f"Between {dates[0]} and {dates[-1]}, {st['flood_max_km2']:,.1f} km² was flooded at least once"
-                 + (f" ({', '.join(extra)})" if extra else "") + ".")
+                 + (f" ({', '.join(extra)})" if extra else "")
+                 + (f", {st['flood_twice_km2']:,.1f} km² of it on two images or more" if st.get("flood_twice_km2") else "") + ".")
         out.append((INFO, total))
         if r.zones:
             z = r.zones[0]
@@ -89,15 +93,17 @@ def build_report(r) -> str:
     def num(v, nd=0):
         return "" if v is None else f"{v:,.{nd}f}"
 
+    driest = {(t.number, t.driest) for t in r.tracks}
     rows = "".join(
-        f"<tr><td>{e(d['date'])}{' (driest)' if i == r.ref_index else ''}</td><td>{num(d['water_km2'], 1)}</td>"
+        f"<tr><td>{e(d['date'])}{' (driest of its track)' if (d['track'], r.dates[i]) in driest else ''}</td>"
+        f"<td>{e(str(d['track'] or ''))} {ARROWS.get(d['direction'] or '', '')}</td><td>{num(d['water_km2'], 1)}</td>"
         f"<td>{num(d['flood_km2'], 1)}</td><td>{num(d['open_km2'], 1)}</td>"
         f"<td>{'too early to tell' if d['rice_km2'] is None else num(d['rice_km2'], 1)}</td>"
         f"<td>{num(d['flooded_veg_km2'], 1)}</td>"
         f"<td>{num(d['people'])}</td><td>{num(d['cropland_ha'])}</td>"
         f"<td>{'' if r.levels is None else num(float(r.levels[i]), 1)}</td></tr>"
         for i, d in enumerate(r.by_date))
-    by_date = ('<div class="scroll"><table><thead><tr><th>Image</th><th>Water (km²)</th><th>Flood (km²)</th>'
+    by_date = ('<div class="scroll"><table><thead><tr><th>Image</th><th>Track</th><th>Water (km²)</th><th>Flood (km²)</th>'
                "<th>of it open water (km²)</th><th>Rice planting, not counted (km²)</th>"
                "<th>Possible water under plants (km²)</th><th>People in or beside the flood</th>"
                "<th>Cropland flooded (ha)</th><th>Water level (dB)</th></tr></thead>"
@@ -126,7 +132,11 @@ def build_report(r) -> str:
         "<p>Calm water reflects the radar wave away like a mirror, so it is the darkest surface in NISAR's "
         "co-polarised (HH) image. For every image, the level separating water from land is learned over the area "
         "itself, from places the JRC Global Surface Water record shows as almost always water and places it never "
-        "saw wet, on 70 % of the area (2 km blocks); the other 30 % checks it. "
+        "saw wet, on 70 % of the area (2 km blocks); the other 30 % checks it. NISAR comes back over the same track every 12 "
+        "days, and neighbouring tracks see the same ground on other days, from another side. All tracks that cover the area "
+        "are used, each judged by itself (its own levels, its own driest image), because the angle changes the brightness; "
+        "then the images are put in order of time. Images on which wind or heavy rain made the water almost as bright as the "
+        "land are left out. "
         f"This is done on cells of {r.grid.res:.0f} m, where radar speckle hardly matters. The water is then mapped on cells of "
         f"{r.map_grid.res:.0f} m, so that narrow channels show. Dry sand and smooth crops can be nearly as dark as water, so a "
         f"dark cell counts only within {W.CORE_REACH_M:.0f} m of a core at least {W.CORE_DB:g} dB below the level, in patches of "
@@ -135,7 +145,7 @@ def build_report(r) -> str:
         "planting. Those fields are told apart by the images that follow (36 to 120 days later): the young crop's upright "
         f"stems stand in water, so HH rises at least {W.RICE_RISE_DB:g} dB and ends up at least {W.RICE_GAP_DB:g} dB above HV, "
         "which a drained field does not do. They are counted apart, unless the crop already stood there before the water "
-        "came.</p><p><strong>Water under plants</strong> is a weaker sign, so it is shown apart and not counted as flood. Between "
+        f"came. What one track learns about rice also counts for another track's images within {W.RICE_SHARED} days.</p><p><strong>Water under plants</strong> is a weaker sign, so it is shown apart and not counted as flood. Between "
         "low plants (grass, reeds, drowned crops) the radar wave still reaches the water: HH falls at least "
         f"{W.PLANTS_DROP_HH:g} dB and HV at least {W.PLANTS_DROP_HV:g} dB below their level on the drier images, but not as far as "
         f"over open water, within {W.PLANTS_REACH_M:.0f} m of mapped water. Under trees and tall plants the opposite happens: the "

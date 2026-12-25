@@ -35,9 +35,10 @@ def maps(r, theme="light"):
     t = THEMES[theme]
     if r.water is None or r.ref_index is None:
         raise Skip
-    cube = r.co_pol
     ext = _extent(r.grid)
-    lo, hi = _limits(cube[r.ref_index])
+    driest = r.co_pol[r.ref_index].astype("float32")
+    lo, hi = _limits(driest)
+    many = len(r.tracks) > 1
     peak = r.peak_index if r.peak_index is not None else r.ref_index
     step = max(1, math.ceil(max(r.map_grid.shape) / 1300))  # a panel is some 600 pixels wide: more cells only cost memory
 
@@ -48,30 +49,33 @@ def maps(r, theme="light"):
     _style(fig, axes, t)
     for ax, k, title in ((axes[0], r.ref_index, f"Driest image, {r.dates[r.ref_index]}"),
                          (axes[1], peak, f"{'Largest flood' if r.clear else 'Most water'}, {r.dates[peak]}")):
-        ax.imshow(cube[k], extent=ext, cmap=_grey(t), vmin=lo, vmax=hi, interpolation="nearest")
-        shallow = r.flood[k] & ~r.open_water[k] if r.open_water is not None else np.zeros_like(r.water[k])
+        img = r.co_pol[k].astype("float32")
+        low, high = _limits(img)  # another track sees everything a little brighter or darker
+        ax.imshow(img, extent=ext, cmap=_grey(t), vmin=low, vmax=high, interpolation="nearest")
+        water, flood = r.water[k], r.flood[k]
+        shallow = flood & ~r.open_water[k] if r.open_water is not None else np.zeros_like(water)
         rice = r.rice[k] if r.rice is not None else np.zeros_like(shallow)
-        for mask, colour, alpha in ((r.water[k] & ~shallow & ~rice, "#3d8bfd", 0.55), (shallow, "#8cc4ff", 0.6),
+        for mask, colour, alpha in ((water & ~shallow & ~rice, "#3d8bfd", 0.55), (shallow, "#8cc4ff", 0.6),
                                     (rice, RICE, 0.6)):
             ax.imshow(layer(mask), extent=ext, vmin=0, vmax=1, alpha=alpha, interpolation="nearest",
                       cmap=LinearSegmentedColormap.from_list("w", [colour, colour]))
-        parts = ["blue = water"] + (["pale = shallow"] if shallow.sum() > 0.02 * r.flood[k].sum() else []) + (
+        parts = ["blue = water"] + (["pale = shallow"] if shallow.sum() > 0.02 * flood.sum() else []) + (
             ["yellow = rice planting"] if rice.any() else [])
-        _map_axes(ax, t, f"{title}\n({', '.join(parts)})")
+        _map_axes(ax, t, f"{title}{f' (track {r.scenes[k].track})' if many else ''}\n({', '.join(parts)})")
     ax = axes[2]
-    ax.imshow(cube[r.ref_index], extent=ext, cmap=_grey(t), vmin=lo, vmax=hi, interpolation="nearest", alpha=0.5)
-    normal = r.permanent | r.water[r.ref_index]
+    ax.imshow(driest, extent=ext, cmap=_grey(t), vmin=lo, vmax=hi, interpolation="nearest", alpha=0.5)
+    normal, ever = r.normal, r.flood.any(axis=0)
     ax.imshow(layer(normal), extent=ext,
               cmap=LinearSegmentedColormap.from_list("n", [NORMAL_WATER, NORMAL_WATER]), vmin=0, vmax=1,
               interpolation="nearest")
     if r.flooded_veg is not None and r.flooded_veg.any():
-        ax.imshow(layer(r.flooded_veg.any(axis=0) & ~r.flood.any(axis=0)), extent=ext,
+        ax.imshow(layer(r.flooded_veg.any(axis=0) & ~ever), extent=ext,
                   cmap=LinearSegmentedColormap.from_list("v", [FLOODED_VEG, FLOODED_VEG]), vmin=0, vmax=1,
                   interpolation="nearest")
-    rice = r.rice.any(axis=0) & ~r.flood.any(axis=0) & ~normal if r.rice is not None else np.zeros_like(normal)
+    rice = r.rice.any(axis=0) & ~ever & ~normal if r.rice is not None else np.zeros_like(normal)
     ax.imshow(layer(rice), extent=ext, cmap=LinearSegmentedColormap.from_list("r", [RICE, RICE]), vmin=0,
               vmax=1, interpolation="nearest")
-    days = np.where(r.flood.any(axis=0), r.days, np.nan)[::step, ::step]
+    days = np.where(ever, r.days, np.nan)[::step, ::step]
     vmax = max(12.0, float(np.nanmax(days)) if np.isfinite(days).any() else 12.0)
     im = ax.imshow(days, extent=ext, cmap=_blues(t), vmin=0, vmax=vmax, interpolation="nearest")
     cb = fig.colorbar(im, ax=ax, shrink=0.8)
@@ -91,6 +95,15 @@ def maps(r, theme="light"):
     return to_png(fig)
 
 
+def side_by_side(dates, width: float) -> np.ndarray:
+    """Where to draw the bar of each image (matplotlib days): two passes on one day stand next to each other."""
+    x = mdates.date2num(dates).astype("float64")
+    for day in np.unique(x):
+        same = np.flatnonzero(x == day)
+        x[same] += (np.arange(len(same)) - (len(same) - 1) / 2) * width
+    return x
+
+
 def timeline(r, theme="light"):
     """Flooded area and the people living in it, image by image."""
     t = THEMES[theme]
@@ -104,7 +117,9 @@ def timeline(r, theme="light"):
                              constrained_layout=True)
     axes = np.atleast_1d(axes)
     _style(fig, axes, t)
-    width = max(2.0, min(8.0, float(np.median(np.diff([d.toordinal() for d in dates]))) * 0.6)) if len(dates) > 1 else 4
+    gaps = [g for g in np.diff([d.toordinal() for d in dates]) if g > 0]
+    width = float(np.clip(0.75 * min(gaps), 1.4, 8.0)) if gaps else 4.0
+    at = side_by_side(dates, width)
     for ax in axes:
         ax.set_facecolor(t["surface"])
         ax.grid(axis="y", color=t["grid"], lw=0.5)
@@ -112,28 +127,29 @@ def timeline(r, theme="light"):
     deep = [d["open_km2"] for d in r.by_date]
     rice = [d["rice_km2"] or 0.0 for d in r.by_date]
     if all(v is not None for v in deep) and sum(deep) < 0.9 * sum(km2):  # much of it is shallow: show both parts
-        axes[0].bar(dates, deep, width=width, color="#2f7be6", label="flood, open water")
-        axes[0].bar(dates, [a - b for a, b in zip(km2, deep)], bottom=deep, width=width, color="#a9d2ff",
+        axes[0].bar(at, deep, width=width, color="#2f7be6", label="flood, open water")
+        axes[0].bar(at, [a - b for a, b in zip(km2, deep)], bottom=deep, width=width, color="#a9d2ff",
                     label="flood, shallow or patchy water")
     else:
-        axes[0].bar(dates, km2, width=width, color="#3d8bfd", label="flood")
+        axes[0].bar(at, km2, width=width, color="#3d8bfd", label="flood")
     if max(rice) > 0:
-        axes[0].bar(dates, rice, bottom=km2, width=width, color=RICE, label="rice fields being planted, not a flood")
+        axes[0].bar(at, rice, bottom=km2, width=width, color=RICE, label="rice fields being planted, not a flood")
     peak, span = r.peak_index, r.stats.get("peak_range_km2")
     if span and r.clear:
-        axes[0].errorbar([dates[peak]], [km2[peak]], yerr=[[max(km2[peak] - span[0], 0)], [max(span[1] - km2[peak], 0)]],
+        axes[0].errorbar([at[peak]], [km2[peak]], yerr=[[max(km2[peak] - span[0], 0)], [max(span[1] - km2[peak], 0)]],
                          color=t["ink2"], lw=1, capsize=3, label="size if the water level were 0.5 dB off")
     if max(rice) > 0 or len(axes[0].containers) > 1:
         _legend(axes[0], t)
     axes[0].set_ylim(0, 1.15 * max(max(a + b for a, b in zip(km2, rice)), span[1] if span and r.clear else 0, 0.1))
     axes[0].set_ylabel("km² under water", fontsize=8)
-    axes[0].set_title("Flooded land, image by image", fontsize=10, loc="left", color=t["ink"])
+    axes[0].set_title("Flooded land on each pass of the satellite", fontsize=10, loc="left", color=t["ink"])
     if peak is not None and r.clear:
-        axes[0].annotate("largest flood", (dates[peak], max(km2[peak] + rice[peak], span[1] if span else 0)), xytext=(0, 4),
+        axes[0].annotate("largest flood", (at[peak], max(km2[peak] + rice[peak], span[1] if span else 0)), xytext=(0, 4),
                          textcoords="offset points", ha="center", fontsize=7, color=t["ink2"])
     if has_people:
-        axes[1].bar(dates, people, width=width, color="#c2410c")
+        axes[1].bar(at, people, width=width, color="#c2410c")
         axes[1].set_ylabel("people in or beside it", fontsize=8)
+    axes[-1].xaxis_date()
     axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%d %b\n%Y"))
     return to_png(fig)
 
@@ -148,7 +164,7 @@ def check(r, theme="light"):
 
     water, land, _ = reference_classes(occ, r.ref.get("worldcover"))
     k = r.peak_index if r.peak_index is not None else 0
-    img = r.co_pol[k]
+    img = r.co_pol[k].astype("float32")
     w, d = img[water & np.isfinite(img)], img[land & np.isfinite(img)]
     if w.size < 20 or d.size < 20:
         raise Skip

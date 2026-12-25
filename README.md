@@ -404,16 +404,21 @@ confirm a new clearing on optical images or in the field before acting on it.
 
 ### Floods
 
-1. **Search** ASF for NISAR L2 GCOV images on one track, joining consecutive frames of a pass when the area
-   crosses a frame boundary, and keep up to 14 dates spread over the period.
-2. **Read** HH (and HV) over the area only, averaged to 40 m cells to judge (radar speckle about 0.5 dB), and HH to 20 m
-   cells to map.
+1. **Search** ASF for NISAR L2 GCOV images. One track repeats after 12 days; other tracks see the same ground on days in
+   between, from another side. Every track that sees at least 90 % of what the best one sees is used, with consecutive frames
+   of a pass joined when the area crosses a frame boundary, and up to 60 images spread over tracks and period (40 in the
+   online app). Footprints promise more than the images hold near the edge of a swath, so the mask of three images per
+   track is read first.
+2. **Read** HH and HV over the area only, all parts of a file that are needed at once, averaged to 40 m cells to judge (radar
+   speckle about 0.5 dB), and HH to 20 m cells to map. Then steps 3 to 5 run on **each track by itself**: with its own levels,
+   its own driest image and its own look at the crops, because backscatter changes with the viewing angle.
 3. **Learn the water level**: calm water is the darkest surface in HH. Known water = places the JRC Global
    Surface Water record (1984-2021) shows as almost always wet (the level is lowered for braided rivers whose
    channels move); dry land = places it never saw wet. The level is chosen on 70 % of the area (2 km blocks),
    checked on the other 30 %, kept low enough that at most 3 % of dry land falls under it, and learned from the
    drier half of the images (on a flood day, "never-wet" land may really be under water). Each image moves it by
-   at most 1 dB, following its known water (wind roughens water).
+   at most 1 dB, following its known water (wind roughens water). An image on which wind or heavy rain has brought water and
+   land closer together than half of what is usual for its track is left out.
 4. **Map the water** on the 20 m cells, so that channels from about 60 m width on show. A light speckle filter (3 × 3 Lee)
    keeps edges sharp. Dry sand and smooth crops can be just under the level too, so a dark cell counts only within 40 m of
    a core at least 2.5 dB darker, in patches of at least 0.4 ha.
@@ -427,14 +432,18 @@ confirm a new clearing on optical images or in the field before acting on it.
    flood, but 36 to 120 days later the young crop's stems, standing in water, raise HH by at least 8 dB, to at least 12 dB
    above HV. The newest images cannot be judged yet, and the results say so. A flood no larger than 1.5 times the dry land
    that looks like water by mistake on an ordinary image is reported as **no clear flood**.
-6. **Impacts**: flooded area per image, how long each place stayed under water, people living in or right beside it (HRSL),
+6. **Put together**: the images of all tracks in order of time. A field that one track saw being planted is no flood on
+   another track's image within 24 days. When another track passed within four days of the largest flood, the results tell
+   how much of it that track saw under water too.
+7. **Impacts**: flooded area per image, how long each place stayed under water, people living in or right beside it (HRSL),
    cropland and built-up land (ESA WorldCover); flood zones with dates, days, people and whether the place usually floods.
-7. **Outputs**: HTML report, GeoTIFFs (flood extent, days flooded, water on the worst day), CSV per image and per
+8. **Outputs**: HTML report, GeoTIFFs (flood extent, days flooded, water on the worst day), CSV per image and per
    zone, GeoJSON zones.
 
 ```bash
 sarcompare flood --demo
 sarcompare flood --bbox 92.10 26.10 92.50 26.40 --name morigaon --start 2026-06-01
+sarcompare flood --bbox 92.10 26.10 92.50 26.40 --name morigaon --start 2026-06-01 --one-track   # quicker
 ```
 
 On GitHub: Actions → **Flood test**. Each image is a snapshot when NISAR passed, not a warning system: follow IMD,

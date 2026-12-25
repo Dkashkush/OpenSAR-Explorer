@@ -14,7 +14,7 @@ on:
       task:
         description: "What to export"
         type: choice
-        options: [all, flood-maps, flood-images, kosi, kosi-river, fine-kosi, fine-plain, fine-morigaon, tracks-morigaon, tracks-kosi, tracks-plain, speed, wayanad, quake, motion, forest]
+        options: [all, flood-maps, flood-images, kosi, kosi-river, fine-kosi, fine-plain, fine-morigaon, tracks-morigaon, tracks-kosi, tracks-plain, wayanad, quake, motion, forest]
         default: all
 
 permissions:
@@ -29,20 +29,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [flood-maps, flood-images, kosi, kosi-river, fine-kosi, fine-plain, fine-morigaon, tracks-morigaon, tracks-kosi, tracks-plain, speed, wayanad, quake, motion, forest]
+        task: [flood-maps, flood-images, kosi, kosi-river, fine-kosi, fine-plain, fine-morigaon, tracks-morigaon, tracks-kosi, tracks-plain, wayanad, quake, motion, forest]
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
       EARTHDATA_TOKEN: ${{ secrets.EARTHDATA_TOKEN }}
       TASK: ${{ matrix.task }}
       WANTED: ${{ inputs.task }}
-      OPENSAR_READER: new
     steps:
       - name: Check the task and the Earthdata token
         id: pick
         run: |
           if [ "$WANTED" != all ] && [ "$WANTED" != "$TASK" ]; then echo "run=no" >> "$GITHUB_OUTPUT"; exit 0; fi
-          case "$WANTED/$TASK" in all/tracks-*|all/fine-*|all/speed) echo "run=no" >> "$GITHUB_OUTPUT"; exit 0;; esac  # tests only
+          case "$WANTED/$TASK" in all/tracks-*|all/fine-*) echo "run=no" >> "$GITHUB_OUTPUT"; exit 0;; esac  # tests only
           if [ -z "$EARTHDATA_TOKEN" ]; then echo "::error::EARTHDATA_TOKEN secret is not set."; exit 1; fi
           echo "run=yes" >> "$GITHUB_OUTPUT"
 

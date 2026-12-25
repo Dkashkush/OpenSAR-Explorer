@@ -44,8 +44,8 @@ class Interferogram:
         return self.span_days / 365.25
 
 
-def make_da(values: np.ndarray, x: np.ndarray, y: np.ndarray, crs, name: str) -> xr.DataArray:
-    da = xr.DataArray(np.asarray(values, dtype="float32"), dims=("y", "x"),
+def make_da(values: np.ndarray, x: np.ndarray, y: np.ndarray, crs, name: str, dtype: str = "float32") -> xr.DataArray:
+    da = xr.DataArray(np.asarray(values, dtype=dtype), dims=("y", "x"),
                       coords={"y": np.asarray(y, dtype="float64"), "x": np.asarray(x, dtype="float64")}, name=name)
     da = da.rio.write_crs(crs)
     da = da.rio.write_nodata(np.nan)

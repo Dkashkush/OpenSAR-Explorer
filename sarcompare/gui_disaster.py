@@ -16,6 +16,8 @@ STAGES = {"search": "Finding NISAR images", "load": "Reading the radar images",
           "reference": "Adding the water record, land cover and population", "water": "Mapping water on every image",
           "impact": "Finding floods and who they affect", "figures": "Drawing maps", "report": "Writing the report"}
 GCOV_START = date(2026, 6, 1)
+PASSES = {"All tracks (recommended)": (True, None), "One track only (quicker)": (False, None),
+          "Tracks flying north (ascending)": (True, "ASCENDING"), "Tracks flying south (descending)": (True, "DESCENDING")}
 
 
 def choose_flood_period(n: int):
@@ -39,13 +41,15 @@ def flood_settings():
         res = c1.select_slider("Map cell size (m)", [20, 40, 80], value=20, key="d_res",
                                help="20 m shows channels from about 60 m width on. 40 and 80 m are quicker, but miss "
                                     "many narrow channels.")
-        direction = c1.selectbox("Satellite pass", ["Any", "ASCENDING", "DESCENDING"], key="d_dir")
-        top = 10 if ONLINE else 24
-        dates = c2.slider("Images to use", 3, top, min(10, top), key="d_dates",
-                          help="Spread over the period. More images catch short floods but take longer.")
+        passes = c1.selectbox("Satellite passes", list(PASSES), key="d_dir",
+                              help="NISAR comes back over the same track every 12 days. Neighbouring tracks see the same place "
+                                   "on other days, so using them all is more likely to catch the peak of a flood.")
+        top = 40 if ONLINE else 100
+        dates = c2.slider("Images to use", 4, top, 40 if ONLINE else 60, key="d_dates",
+                          help="In all, spread over the tracks and the period. More images catch short floods but take longer.")
         min_ha = c3.select_slider("Smallest flood zone (ha)", [1, 5, 10, 25, 50], value=5, key="d_minha")
-    return dict(res=float(res), direction=None if direction == "Any" else direction, dates=dates,
-                min_ha=float(min_ha))
+    every, direction = PASSES[passes]
+    return dict(res=float(res), all_tracks=every, direction=direction, dates=dates, min_ha=float(min_ha))
 
 
 def _out() -> str:
@@ -56,7 +60,7 @@ def build_flood_config(bbox, period, token, adv):
     from sarcompare.disaster.pipeline import FloodConfig
 
     cfg = FloodConfig(name="my_flood_area", aoi=list(bbox), start=period[0], end=period[1], output_dir=_out(),
-                      flight_direction=adv["direction"], max_dates=adv["dates"])
+                      flight_direction=adv["direction"], all_tracks=adv["all_tracks"], max_dates=adv["dates"])
     cfg.earthdata_token = token or None  # per session; never os.environ
     cfg.resolution_m, cfg.min_zone_ha = adv["res"], adv["min_ha"]
     return cfg
@@ -76,7 +80,8 @@ def run_flood(cfg):
     try:
         with st.spinner("Working… real data take a few minutes."):
             result = FloodPipeline(cfg, on_event).run()
-            result.slim()
+            if not result.synthetic:  # the Demos page first compares the maps with what was hidden in them
+                result.slim()
     except Exception as e:  # a friendly message instead of a traceback
         for b in boxes.values():
             b.update(state="error")
@@ -88,7 +93,7 @@ def run_flood(cfg):
 
 
 def show_flood_results(r):
-    from sarcompare.disaster.report import plain_summary
+    from sarcompare.disaster.report import ARROWS, plain_summary
     from sarcompare.disaster.webmap import flood_map
 
     results_title(r.synthetic)
@@ -143,7 +148,10 @@ def show_flood_results(r):
     with tabs[2]:
         if "timeline" in fig:
             st.image(fig["timeline"]["light"], width="stretch")
-        st.dataframe([{"Image": d["date"] + (" (driest)" if i == r.ref_index else ""), "Water (km²)": round(d["water_km2"], 1),
+        driest = {(t.number, t.driest) for t in r.tracks}
+        st.dataframe([{"Image": d["date"] + (" (driest)" if (d["track"], r.dates[i]) in driest else ""),
+                       "Track": f"{d['track'] or ''} {ARROWS.get(d['direction'] or '', '')}".strip(),
+                       "Water (km²)": round(d["water_km2"], 1),
                        "Flood (km²)": round(d["flood_km2"], 1),
                        "of it open water (km²)": None if d["open_km2"] is None else round(d["open_km2"], 1),
                        "Rice planting (km²)": None if d["rice_km2"] is None else round(d["rice_km2"], 1),
@@ -152,6 +160,9 @@ def show_flood_results(r):
                        "People": None if d["people"] is None else round(d["people"]),
                        "Cropland (ha)": None if d["cropland_ha"] is None else round(d["cropland_ha"])}
                       for i, d in enumerate(r.by_date)], hide_index=True, width="stretch")
+        if len(r.tracks) > 1:
+            st.caption("↑ flying north, ↓ flying south. Each track is compared with its own driest image, because backscatter "
+                       "changes with the viewing angle.")
         st.caption("The thin line on the largest flood shows its size if the water level were 0.5 dB lower or higher. Rice "
                    "planting and possible water under plants are not counted as flood. Where the rice number is missing, the "
                    "image is too recent: the young crop shows about five weeks later.")

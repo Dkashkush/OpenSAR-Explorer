@@ -42,21 +42,21 @@ def flood_map(r) -> folium.Map:
     _base(m)
     t = THEMES["light"]
     one = lambda c: LinearSegmentedColormap.from_list("c", [c, c])  # noqa: E731
-    normal = (r.permanent | r.water[r.ref_index]).astype("float32")
-    url, bounds = _overlay(r.map_grid, np.where(normal > 0, 1.0, np.nan), one(NORMAL_WATER), 0, 1, alpha=0.75)
+    normal, ever = r.normal, r.flood.any(axis=0)
+    url, bounds = _overlay(r.map_grid, np.where(normal, 1.0, np.nan), one(NORMAL_WATER), 0, 1, alpha=0.75)
     folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Normal water", show=True,
                                       interactive=False, zindex=1).add_to(m)
     if r.flooded_veg is not None and r.flooded_veg.any():
-        veg = np.where(r.flooded_veg.any(axis=0) & ~r.flood.any(axis=0), 1.0, np.nan)
+        veg = np.where(r.flooded_veg.any(axis=0) & ~ever, 1.0, np.nan)
         url, bounds = _overlay(r.map_grid, veg, one(FLOODED_VEG), 0, 1, alpha=0.75)
         folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Possible water under plants", show=True,
                                           interactive=False, zindex=2).add_to(m)
     if r.rice is not None and r.rice.any():
-        fields = np.where(r.rice.any(axis=0) & ~r.flood.any(axis=0) & (normal == 0), 1.0, np.nan)
+        fields = np.where(r.rice.any(axis=0) & ~ever & ~normal, 1.0, np.nan)
         url, bounds = _overlay(r.map_grid, fields, one(RICE), 0, 1, alpha=0.75)
         folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Rice planting, not a flood", show=True,
                                           interactive=False, zindex=2).add_to(m)
-    days = np.where(r.flood.any(axis=0), r.days, np.nan)
+    days = np.where(ever, r.days, np.nan)
     if np.isfinite(days).any():
         vmax = max(12.0, float(np.nanmax(days)))
         url, bounds = _overlay(r.map_grid, days, _blues(t), 0, vmax, alpha=0.85)

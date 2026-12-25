@@ -22,7 +22,8 @@ from __future__ import annotations
 
 import re
 import warnings
-from dataclasses import dataclass, field
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from pathlib import Path
 
@@ -30,6 +31,7 @@ import numpy as np
 import xarray as xr
 
 from ..aoi import AOI
+from ..memory import give_back
 from ..notes import INFO, WARN, Note
 from ..products import NISAR, Product
 from ..readers.base import aoi_slices, apply_fill, decode, make_da, source_name
@@ -147,6 +149,77 @@ def choose_geometry(products: list[Product]) -> tuple[list[Product], list[Note]]
     return chosen, notes
 
 
+def _frames(products: list[Product]) -> str:
+    frames = sorted({p.frame for p in products if p.frame is not None})
+    return "" if not frames else f"frame {frames[0]}" if len(frames) == 1 else (
+        "frames " + " + ".join(str(f) for f in frames) + " joined")
+
+
+def choose_tracks(products: list[Product], need: float = 0.9, min_dates: int = 3, look=None,
+                  one: bool = False) -> tuple[list[list[Product]], list[Note]]:
+    """The images of every track that sees the area about as well as the best one (at least ``need`` of it) on at least
+    ``min_dates`` dates, the best track first (``one``: only that). They must be judged track by track: backscatter changes
+    with the viewing angle.
+
+    ASF lists whole frames, but at the edge of a swath the data often end before the frame does. ``look`` (tracks -> the share
+    of the area that each one's images really hold, or None) settles between the tracks that look good on paper."""
+    from ..search import coverage
+
+    groups: dict[tuple, list[Product]] = {}
+    for p in products:
+        groups.setdefault((p.flight_direction, p.track), []).append(p)
+    if not groups:
+        return [], []
+
+    def dates(g):
+        return len({p.date1 for p in g})
+
+    sees = {}  # by track
+    for key, g in groups.items():
+        cov = coverage(g)
+        sees[key] = 1.0 if cov is None else cov
+
+    def ranked(keys):
+        return sorted(keys, key=lambda k: dates(groups[k]) * sees[k], reverse=True)
+
+    def suited(keys):
+        """Those that see about as much as the best one, on enough dates."""
+        keys = ranked(keys)
+        return keys[:1] + [k for k in keys[1:] if sees[k] >= need * sees[keys[0]] and dates(groups[k]) >= min_dates]
+
+    use = suited(groups)
+    if look is not None and len(use) > 1:
+        sees.update({k: v for k, v in zip(use, look([groups[k] for k in use])) if v is not None})
+        use = suited(use)
+    best, others = sees[use[0]], use[1:] if one else []
+    use = use[:1] if one else use
+
+    def name(k):
+        g = groups[k]
+        return (f"track {g[0].track} ({(g[0].flight_direction or '?').lower()}, {dates(g)} dates"
+                + (f", {_frames(g)}" if _frames(g) else "") + ")")
+
+    def listed(keys):
+        names = [name(k) for k in keys]
+        return names[0] if len(names) == 1 else " and ".join([", ".join(names[:-1]), names[-1]])
+
+    text = f"Using {'the images of ' if len(use) == 1 else ''}{listed(use)}."
+    if len(use) > 1:
+        text += (" They pass on different days, so the ground is seen more often. Each track is judged by itself, because "
+                 "backscatter changes with the viewing angle.")
+    if others:
+        text += f" On other days {listed(others)} would see the area too."
+    left = [f"track {groups[k][0].track} ({sees[k]:.0%} of the area, {dates(groups[k])} dates)" for k in ranked(groups)
+            if k not in use + others]
+    if left:
+        text += f" Not used, because they see too little of the area or passed too seldom: {', '.join(left)}."
+    notes = [Note("search", INFO, text)]
+    if best < 0.9:
+        notes.append(Note("search", WARN, f"Even the best track covers only {best:.0%} of the area; the rest stays empty. A "
+                                          "smaller area avoids this."))
+    return [groups[k] for k in use], notes
+
+
 def thin_dates(products: list[Product], n: int) -> list[Product]:
     """The images of at most ``n`` acquisition dates spread evenly over the period, always keeping the first and
     the last date (all frames of a kept date are kept)."""
@@ -164,7 +237,7 @@ class Backscatter:
 
     name: str
     date: date
-    hv: xr.DataArray  # cross-polarised (HV, or VH)
+    hv: xr.DataArray | None  # cross-polarised (HV, or VH); let go of once it is on the grid of a Stack
     hh: xr.DataArray | None  # co-polarised (HH, or VV)
     track: int | None = None
     direction: str | None = None
@@ -173,6 +246,29 @@ class Backscatter:
     valid_fraction: float = 1.0
     notes: list[Note] = field(default_factory=list)
     fine: xr.DataArray | None = None  # the co-polarised channel on smaller cells, in dB and half precision
+
+
+@dataclass
+class Stack:
+    """The images of one track over the area on one grid, in order of time."""
+
+    scenes: list[Backscatter]
+    grid: object  # reference.Grid
+    hv_db: np.ndarray  # (image, y, x)
+    hh_db: np.ndarray | None
+    map_grid: object | None = None  # smaller cells ...
+    fine_db: np.ndarray | None = None  # ... with the co-polarised channel, in half precision
+
+    def keep(self, which: np.ndarray) -> "Stack":
+        """Only the images marked in ``which``."""
+        some = np.flatnonzero(which)
+        return Stack([self.scenes[k] for k in some], self.grid, self.hv_db[some],
+                     None if self.hh_db is None else self.hh_db[some], self.map_grid,
+                     None if self.fine_db is None else self.fine_db[some])
+
+    @property
+    def dates(self) -> list[date]:
+        return [s.date for s in self.scenes]
 
 
 def block_average(arr: np.ndarray, x: np.ndarray, y: np.ndarray, res: float,
@@ -187,14 +283,25 @@ def block_average(arr: np.ndarray, x: np.ndarray, y: np.ndarray, res: float,
     ux = np.arange(cx.min(), cx.max() + 1)
     uy = np.arange(cy.max(), cy.min() - 1, -1)
     ix, iy = cx - ux[0], uy[0] - cy
-    nx, ny = ux.size, uy.size
-    idx = iy[:, None] * nx + ix[None, :]
-    ok = np.isfinite(arr)
-    sums = np.bincount(idx[ok], weights=arr[ok].astype("float64"), minlength=nx * ny)
-    counts = np.bincount(idx[ok], minlength=nx * ny)
+    if ix[0] > ix[-1]:
+        arr, ix = arr[:, ::-1], ix[::-1]
+    if iy[0] > iy[-1]:
+        arr, iy = arr[::-1], iy[::-1]
+    (cols, first_x), (rows, first_y) = (np.unique(v, return_index=True) for v in (ix, iy))  # cells with pixels in them
     need = max(1.0, min_valid * (res / dx) * (res / dy))
-    out = np.where(counts >= need, sums / np.maximum(counts, 1), np.nan).reshape(ny, nx)
-    return out.astype("float32"), (ux + 0.5) * res, (uy + 0.5) * res
+    out = np.full((uy.size, ux.size), np.nan, "float32")
+    for a in range(0, rows.size, 64):  # some rows at a time, to need little memory
+        begin, end = first_y[a], first_y[a + 64] if a + 64 < rows.size else iy.size
+        part = arr[begin:end].astype("float64")
+        ok = np.isfinite(part)
+        part[~ok] = 0
+
+        def total(v):
+            return np.add.reduceat(np.add.reduceat(v, first_y[a:a + 64] - begin, axis=0), first_x, axis=1)
+
+        n = total(ok.astype("float64"))
+        out[np.ix_(rows[a:a + 64], cols)] = np.where(n >= need, total(part) / np.maximum(n, 1), np.nan)
+    return out, (ux + 0.5) * res, (uy + 0.5) * res
 
 
 def _grid_group(h5, frequency: str):
@@ -245,14 +352,32 @@ def read_gcov(source, aoi: AOI, resolution_m: float = 100.0, frequency: str = "A
         if "mask" in grid:
             m = read_window(grid["mask"], rows, cols, source)
             valid = (m > 0) & (m < 255)
-        layers = {}
-        for term in CROSS_POL + CO_POL:
-            if term in grid and term not in layers:
-                ds = grid[term]
-                arr = apply_fill(read_window(ds, rows, cols, source), ds.attrs.get("_FillValue"))
-                if valid is not None and valid.shape == arr.shape:
-                    arr = np.where(valid, arr, np.nan)
-                layers[term] = np.where(arr > 0, arr, np.nan)
+        cross, co = (next((t for t in terms if t in grid), None) for terms in (CROSS_POL, CO_POL))
+        if cross is None:
+            raise ValueError(f"{fname}: no cross-polarised (HV) layer; biomass needs dual- or quad-pol GCOV")
+        xs, ys, crs = x[cols], y[rows], f"EPSG:{epsg}"
+
+        def layer(term):
+            ds = grid[term]
+            arr = apply_fill(read_window(ds, rows, cols, source), ds.attrs.get("_FillValue"))
+            if valid is not None and valid.shape == arr.shape:
+                arr[~valid] = np.nan
+            arr[~(arr > 0)] = np.nan
+            return arr
+
+        def smaller(arr):
+            if not fine_m:
+                return None
+            small, fx, fy = block_average(arr, xs, ys, fine_m)
+            return make_da(to_db(small), fx, fy, crs, "fine", "float16")  # half precision: 0.01 dB
+
+        arr = layer(cross)  # one layer at a time: over a large area each takes 100 MB
+        vf = float(np.isfinite(arr).mean())
+        hv, cx, cy = block_average(arr, xs, ys, resolution_m)
+        if co:
+            arr = layer(co)
+        hh, fine = block_average(arr, xs, ys, resolution_m)[0] if co else None, smaller(arr)
+        del arr
         looks = None
         if "numberOfLooks" in grid:
             ds = grid["numberOfLooks"]  # a small window in the middle is enough: it hardly changes over an area
@@ -264,23 +389,10 @@ def read_gcov(source, aoi: AOI, resolution_m: float = 100.0, frequency: str = "A
         direction = decode(_ident(h5, "orbitPassDirection") or b"").upper() or None
         track = _ident(h5, "trackNumber")
         frame = _ident(h5, "frameNumber")
-    cross = next((t for t in CROSS_POL if t in layers), None)
-    if cross is None:
-        raise ValueError(f"{fname}: no cross-polarised (HV) layer; biomass needs dual- or quad-pol GCOV")
-    co = next((t for t in CO_POL if t in layers), None)
     info = parse_gcov_name(fname)
     when = info.get("date")
     if when is None and start:
         when = date.fromisoformat(start[:10])
-    xs, ys = x[cols], y[rows]
-    hv, cx, cy = block_average(layers[cross], xs, ys, resolution_m)
-    hh = block_average(layers[co], xs, ys, resolution_m)[0] if co else None
-    crs = f"EPSG:{epsg}"
-    fine = None
-    if fine_m:
-        small, fx, fy = block_average(layers[co or cross], xs, ys, fine_m)
-        fine = make_da(to_db(small).astype("float16"), fx, fy, crs, "fine")
-    vf = float(np.isfinite(layers[cross]).mean())
     if vf < 0.5:
         notes.append(Note("load", WARN, f"NISAR {when}: only {vf:.0%} of the area has valid backscatter in this "
                                         "image (edge of the swath, or gaps)."))
@@ -292,6 +404,27 @@ def read_gcov(source, aoi: AOI, resolution_m: float = 100.0, frequency: str = "A
                        direction=direction or info.get("direction"),
                        frame=int(np.asarray(frame).ravel()[0]) if frame is not None else info.get("frame"),
                        looks=looks, valid_fraction=vf, notes=notes, fine=fine)
+
+
+def seen_fraction(source, aoi: AOI, frequency: str = "A") -> float:
+    """The share of the area with valid data in a GCOV file, from its mask alone: far less to read than the image."""
+    import h5py
+
+    from ..remote import read_window
+
+    with h5py.File(source, "r") as h5:
+        grid = _grid_group(h5, frequency)
+        if "mask" not in grid:
+            return 1.0
+        x, y = grid["xCoordinates"][()], grid["yCoordinates"][()]
+        w, s, e, n = aoi.bounds_in(f"EPSG:{_epsg(grid)}")
+        try:
+            rows, cols = aoi_slices(x, y, (w, s, e, n), pad_frac=0)
+        except ValueError:  # no overlap
+            return 0.0
+        m = read_window(grid["mask"], rows, cols, source)
+    whole = (e - w) * (n - s) / abs(float(x[1] - x[0]) * float(y[1] - y[0]))
+    return float(((m > 0) & (m < 255)).sum() / max(whole, 1.0))
 
 
 class NoGCOVError(RuntimeError):
@@ -323,7 +456,8 @@ class GCOVStages:
         return self.cfg.resolution_m
 
     # ------------------------------------------------------------------ search
-    def search(self) -> list[Product]:
+    def find(self) -> list[Product]:
+        """All NISAR images over the area and period."""
         cfg = self.cfg
         if cfg.gcov_source == "LOCAL":
             found = scan_gcov(cfg.gcov_dir)
@@ -336,8 +470,12 @@ class GCOVStages:
             first = "NISAR GCOV images over India start in June 2026 (provisional; validated from November 2026)"
             raise NoGCOVError(f"No NISAR GCOV images were found over this area for the dates chosen. {first}; "
                               "choose dates from then on, or a slightly different area.")
-        chosen, notes = choose_geometry(found)
-        kept = thin_dates(chosen, cfg.max_dates)
+        return found
+
+    def search(self) -> list[Product]:
+        """The images of the one track that suits the area best."""
+        chosen, notes = choose_geometry(self.find())
+        kept = thin_dates(chosen, self.cfg.max_dates)
         if len(kept) < len(chosen):
             notes.append(Note("search", INFO, f"{len(chosen)} images are available on this track; {len(kept)} spread "
                                               "over the period are used (the first and the last included), to keep "
@@ -356,85 +494,158 @@ class GCOVStages:
             self._asf_session = make_session(self.cfg.earthdata_token)
         return self._asf_session
 
-    def _read(self, p: Product) -> Backscatter:
-        cfg = self.cfg
+    @contextmanager
+    def _open(self, p: Product):
+        """The file of an image: its path, or a file object that reads it over the internet."""
         if p.local_path is not None:
-            return read_gcov(p.local_path, self.aoi, self.cell_m, cfg.frequency, name=p.name, fine_m=self.fine_m)
-        from ..remote import open_remote
+            yield p.local_path
+        else:
+            from ..remote import open_remote
 
-        with open_remote(p.url, self._session()) as f:
-            return read_gcov(f, self.aoi, self.cell_m, cfg.frequency, name=p.name, fine_m=self.fine_m)
+            with open_remote(p.url, self._session()) as f:
+                yield f
+
+    def _read(self, p: Product) -> Backscatter:
+        with self._open(p) as f:
+            return read_gcov(f, self.aoi, self.cell_m, self.cfg.frequency, name=p.name, fine_m=self.fine_m)
+
+    def really_seen(self, tracks: list[list[Product]]) -> list[float | None]:
+        """The share of the area that each track's images hold data for, on most dates: from the masks of the first, a middle
+        and the last date (None where none could be read)."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        def seen(p):
+            try:
+                with self._open(p) as f:
+                    return seen_fraction(f, self.aoi, self.cfg.frequency)
+            except (ValueError, KeyError, OSError):
+                return None
+
+        jobs = []
+        for n, products in enumerate(tracks):
+            dates = sorted({p.date1 for p in products})
+            jobs += [(n, p) for p in products if p.date1 in {dates[0], dates[len(dates) // 2], dates[-1]}]
+        if any(p.local_path is None for _, p in jobs):
+            self._session()  # log in once, before the threads
+        with ThreadPoolExecutor(6) as pool:
+            parts = list(pool.map(lambda job: seen(job[1]), jobs))
+        out = []
+        for n in range(len(tracks)):
+            by_date: dict[date, float] = {}
+            for (m, p), v in zip(jobs, parts):
+                if m == n and v is not None:  # the frames of a pass lie one after the other
+                    by_date[p.date1] = min(1.0, by_date.get(p.date1, 0.0) + v)
+            out.append(float(np.median(list(by_date.values()))) if by_date else None)
+        return out
 
     def load(self) -> None:
-        from ..remote import AccessError
-
+        """Read the chosen images, all of one track, into the result."""
         r = self.result
-        if any(p.local_path is None for p in r.products):
-            self.emit("load", f"Reading {len(r.products)} NISAR images directly from ASF, only the part over your area",
+        self.announce(r.products)
+        s, notes = self.stack(r.products, r.grid)
+        r.scenes, r.grid, r.hv_db, r.hh_db = s.scenes, s.grid, s.hv_db, s.hh_db
+        if s.map_grid is not None:
+            r.map_grid, r.fine_db = s.map_grid, s.fine_db
+        self.emit("load", f"Read {len(s.scenes)} NISAR images", notes, progress=1.0)
+
+    def announce(self, products: list[Product]) -> None:
+        if any(p.local_path is None for p in products):
+            self.emit("load", f"Reading {len(products)} NISAR images directly from ASF, only the part over your area",
                       [Note("load", INFO, "Each GCOV file is several GB; only the few tens of MB over your area are "
                                           "transferred, then averaged to "
                                           f"{self.cell_m:.0f} m cells (this also removes radar speckle)"
                                           + (f", and HH to {self.fine_m:.0f} m cells for the maps." if self.fine_m
                                              else "."))])
-        scenes, skipped = [], []
-        for k, p in enumerate(r.products):
-            self.on_event(StageEvent("load", f"{k + 1}/{len(r.products)}: NISAR {p.date1}", progress=k / len(r.products)))
-            try:
-                scenes.append(self._read(p))
-            except AccessError:
-                raise
-            except (ValueError, KeyError, OSError, RuntimeError) as e:
-                skipped.append(Note("load", WARN, f"Could not use NISAR {p.date1} ({p.name}): {e}"))
-        if not scenes:
-            raise NoGCOVError("None of the NISAR images could be read. " + " ".join(n.text for n in skipped[:2]))
-        scenes.sort(key=lambda s: (s.date, str(s.frame)))
-        from dataclasses import replace
 
+    def _read_all(self, products: list[Product], done: int, total: int):
+        """The images one after the other, each as (product, image), or with the error when it could not be read. Over the
+        internet two are read at a time, but no more wait in memory."""
+        from collections import deque
+        from concurrent.futures import ThreadPoolExecutor
+
+        from ..remote import AccessError
+
+        def one(p):
+            try:
+                return self._read(p)
+            except (ValueError, KeyError, OSError, RuntimeError, AccessError) as e:
+                return e
+
+        remote = any(p.local_path is None for p in products)
+        if remote:
+            self._session()  # log in once, before the threads
+        at_once = 2 if remote else 1
+        with ThreadPoolExecutor(at_once) as pool:
+            jobs = deque((p, pool.submit(one, p)) for p in products[:at_once])
+            for k in range(len(products)):
+                p, job = jobs.popleft()
+                self.on_event(StageEvent("load", f"{done + k + 1}/{total}: NISAR {p.date1}", progress=(done + k) / total))
+                got = job.result()
+                if isinstance(got, AccessError):
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    raise got
+                if k + at_once < len(products):
+                    jobs.append((products[k + at_once], pool.submit(one, products[k + at_once])))
+                yield p, got
+                got = job = None
+
+    def stack(self, products: list[Product], grid=None, done: int = 0, total: int | None = None) -> tuple[Stack, list[Note]]:
+        """Read the images of one track onto one grid (``grid``, or one around the area), joining the frames of a pass.
+        ``done`` of ``total`` images were read before (for the progress)."""
         from .reference import Grid
 
-        grid = r.grid or Grid.around(self.aoi, str(scenes[0].hv.rio.crs), self.cell_m)
-        small = grid.finer(round(self.cell_m / self.fine_m)) if self.fine_m else None
-        by_date: dict = {}
-        for s in scenes:
-            by_date.setdefault(s.date, []).append(s)
-        hv, hh, fine, merged = [], [], [], []
-        for d, group in by_date.items():
-            a = np.full(grid.shape, np.nan, "float32")
-            b = np.full(grid.shape, np.nan, "float32")
-            c = np.full(small.shape, np.nan, "float16") if small else None
-            for s in group:  # frames of one pass: fill the gaps of the first from the next
-                a = np.where(np.isnan(a), self._on_grid(s.hv, grid), a)
-                if s.hh is not None:
-                    b = np.where(np.isnan(b), self._on_grid(s.hh, grid), b)
-                if small:
-                    gaps = np.isnan(c)
-                    c[gaps] = self._on_grid(s.fine, small)[gaps]
-                    s.fine = None  # it is on the grid now; keeping both would double the memory
-            hv.append(a)
-            hh.append(b)
-            fine.append(c)
+        products = sorted(products, key=lambda p: (p.date1, str(p.frame)))
+        by_date: dict = {p.date1: [] for p in products}
+        n, row, notes = len(by_date), {d: k for k, d in enumerate(by_date)}, []
+        small = hv = hh = fine = None
+        for p, s in self._read_all(products, done, total or len(products)):
+            if isinstance(s, Exception):
+                notes.append(Note("load", WARN, f"Could not use NISAR {p.date1} ({p.name}): {s}"))
+                continue
+            if hv is None:
+                grid = grid or Grid.around(self.aoi, str(s.hv.rio.crs), self.cell_m)
+                small = grid.finer(round(self.cell_m / self.fine_m)) if self.fine_m else None
+                hv = np.full((n, *grid.shape), np.nan, "float32")
+                fine = np.full((n, *small.shape), np.nan, "float16") if small else None
+            if hh is None and s.hh is not None:
+                hh = np.full((n, *grid.shape), np.nan, "float32")
+            k = row[p.date1]
+            for cube, da, g in ((hv, s.hv, grid), (hh, s.hh, grid), (fine, s.fine, small)):
+                if cube is not None and da is not None:  # frames of one pass: fill the gaps of the first from the next
+                    gaps = np.isnan(cube[k])
+                    cube[k][gaps] = self._on_grid(da, g)[gaps]
+            s.hv = s.hh = s.fine = None  # they are on the grid now; keeping both would double the memory
+            by_date[p.date1].append(s)
+            s = da = gaps = None
+            give_back(quick=True)
+        if hv is None:
+            raise NoGCOVError("None of the NISAR images could be read. " + " ".join(n.text for n in notes[:2]))
+        read = [k for k, group in enumerate(by_date.values()) if group]
+        if len(read) < n:  # without the dates that could not be read
+            n, (hv, hh, fine) = len(read), (None if c is None else c[read] for c in (hv, hh, fine))
+        merged = []
+        for k, (d, group) in enumerate((d, group) for d, group in by_date.items() if group):
+            seen = float(np.isfinite(hv[k]).mean())
             merged.append(group[0] if len(group) == 1 else replace(
                 group[0], name=" + ".join(s.name for s in group), frame="+".join(str(s.frame) for s in group),
-                valid_fraction=float(np.isfinite(a).mean()),
+                valid_fraction=seen,
                 # each frame alone covers only part of the area; judge the joined image instead
                 notes=[n for s in group for n in s.notes if "valid backscatter in this image" not in n.text]
-                + ([Note("load", WARN, f"NISAR {d}: only {np.isfinite(a).mean():.0%} of the area has valid backscatter "
+                + ([Note("load", WARN, f"NISAR {d}: only {seen:.0%} of the area has valid backscatter "
                                        "in this image, with its frames joined (edge of the swath, or gaps).")]
-                   if np.isfinite(a).mean() < 0.5 else [])))
-        scenes = merged
-        r.scenes, r.grid = scenes, grid
-        r.hv_db = to_db(np.stack(hv)).astype("float32")
-        r.hh_db = to_db(np.stack(hh)).astype("float32") if any(s.hh is not None for s in scenes) else None
-        if small:
-            r.map_grid, r.fine_db = small, np.stack(fine)
-        notes = skipped + [n for s in scenes for n in s.notes]
+                   if seen < 0.5 else [])))
+        for cube in (hv, hh):
+            if cube is not None:
+                for k in range(n):
+                    cube[k] = to_db(cube[k])
+        notes += [n for s in merged for n in s.notes]
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
-            med = float(np.nanmedian(r.hv_db))
-        notes.append(Note("load", INFO, f"Read {len(scenes)} images from {scenes[0].date} to {scenes[-1].date}; median "
+            med = float(np.nanmedian(hv[:, ::3, ::3]))
+        notes.append(Note("load", INFO, f"Read {n} images from {merged[0].date} to {merged[-1].date}; median "
                                         f"HV backscatter over the area {med:.1f} dB (radiometrically terrain-"
                                         "corrected gamma-naught)."))
-        self.emit("load", f"Read {len(scenes)} NISAR images", notes, progress=1.0)
+        return Stack(merged, grid, hv, hh, small, fine), notes
 
     @staticmethod
     def _on_grid(da, grid) -> np.ndarray:
@@ -444,7 +655,6 @@ class GCOVStages:
             out = da.astype("float32").rio.reproject_match(grid.da(np.zeros(grid.shape, "float32"), "t"),
                                                            resampling=5)  # average
         return np.asarray(out.values, dtype="float32")
-
 
 
 def to_db(lin):

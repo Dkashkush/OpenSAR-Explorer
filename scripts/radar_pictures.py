@@ -138,9 +138,8 @@ def stay(packs: Path, out: Path) -> None:
     z = np.load(packs / "flood_maps.npz")
     meta, shape = json.loads(str(z["meta"])), tuple(int(v) for v in z["shape"])
     grid, f = meta["grid"], plate("floods")
-    flood, rice, water = (np.unpackbits(z[k])[:int(np.prod(shape))].reshape(shape).astype(bool)
-                          for k in ("flood", "rice", "water"))
-    known = np.unpackbits(z["permanent"])[:shape[1] * shape[2]].reshape(shape[1:]).astype(bool) | water[meta["ref_index"]]
+    flood, rice = (np.unpackbits(z[k])[:int(np.prod(shape))].reshape(shape).astype(bool) for k in ("flood", "rice"))
+    known = np.unpackbits(z["normal"])[:shape[1] * shape[2]].reshape(shape[1:]).astype(bool)  # of the first track
     days = duration_days(flood, meta["dates"])
     fine = np.load(packs / "flood_hh_2026-08-19.npz")
     img = ground(onto(decibels(fine["hh"]), json.loads(str(fine["meta"]))["grid"], f, "cubic"))

@@ -11,14 +11,14 @@ first request, because signed S3 addresses usually refuse HEAD requests.
 
 Speed. An HDF5 layer is stored in many small chunks, and the library asks for them one by one. Over the internet most of
 that time is waiting. ``read_window`` therefore looks up first where the chunks of an area lie in the file, fetches them all
-at once over several connections, and only then lets the library read.
+at once over several connections, and only then lets the library read. On ASF's servers (25 December 2026) one NISAR image of
+Morigaon took 6 seconds instead of 22, one of the Kosi 7 to 10 instead of 38 to 40, with the same values.
 """
 
 from __future__ import annotations
 
 import io
 import itertools
-import os
 import time
 from bisect import bisect_right
 from collections import OrderedDict
@@ -214,14 +214,7 @@ def open_remote(url: str, session, block_size: int = 8 * 1024 * 1024):
     headers = {}
     if final == url and getattr(session, "headers", None) and "Authorization" in session.headers:
         headers["Authorization"] = session.headers["Authorization"]  # no redirect: same host still needs auth
-    if os.environ.get("OPENSAR_READER") == "new":  # until it has proved itself on ASF's servers
-        f = RemoteFile(final, size, headers, block_size)
-    else:
-        import fsspec
-
-        # encoded=True keeps signed URLs byte-for-byte (re-quoting would break the signature)
-        fs = fsspec.filesystem("https", encoded=True, skip_instance_cache=True, client_kwargs={"headers": headers})
-        f = fs.open(final, mode="rb", block_size=block_size, cache_type="blockcache", size=size)
+    f = RemoteFile(final, size, headers, block_size)
     try:
         yield f
     finally:

@@ -84,7 +84,10 @@ def page_demos():
     if run:
         result = _run_demo(key)
         if result is not None:
-            st.session_state["demo_result"] = (key, result, d.check(result))
+            checks = d.check(result)
+            if hasattr(result, "slim"):  # only now let go of the maps
+                result.slim()
+            st.session_state["demo_result"] = (key, result, checks)
     kept = st.session_state.get("demo_result")
     if kept is None or kept[0] != key:
         return

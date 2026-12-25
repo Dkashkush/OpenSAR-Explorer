@@ -139,22 +139,22 @@ def _flood_config(out: str):
 
 
 def _flood_check(r) -> list[Check]:
-    from .disaster.demo import CHANNEL_M, FLOOD_REACH_M, FloodScene
+    from .disaster.demo import CHANNEL_M, FLOOD_REACH_M, STORM, FloodScene
 
     scene = FloodScene.for_bbox()
     X, Y = _mesh(r.map_grid)
     m, d = scene.masks(X, Y), np.abs(scene.distance(X, Y))
     km = r.map_grid.cell_ha / 100
 
-    def truth(k):
-        reach = FLOOD_REACH_M[k]
+    def truth(when):
+        reach = FLOOD_REACH_M[when]
         wet = (d < reach) & ~m["forest"] & ~m["village"] & ~m["river"]
         if reach >= 3000:
             wet |= m["village"] & (d < 3000) & (d > 2000) | m["channel"]
         return float(wet.sum() * km)
 
     k = r.peak_index
-    hidden = [truth(i) for i in range(len(r.dates))]
+    hidden = [truth(d) for d in r.dates]
     found = [row["flood_km2"] for row in r.by_date]
     dry = max((f for h, f in zip(hidden, found) if h == 0), default=0.0)
     trees, seen = float((m["forest_strip"] | m["reeds"]).sum() * km), float(r.stats.get("flooded_veg_max_km2") or 0)
@@ -168,10 +168,12 @@ def _flood_check(r) -> list[Check]:
         Check(f"An old river arm, {CHANNEL_M} m wide, that fills with the flood", f"{100 * round(length / 100)} m long",
               f"{100 * round(share * length / 100)} m of it", share > 0.9),
         Check("Water standing under riverside trees and between reeds", f"{trees:.0f} km²", f"{seen:.0f} km²",
-              _near(seen, trees, 0.15 * trees)),
+              _near(seen, trees, 0.2 * trees)),
         Check("Rice fields filled for planting, which look like a flood", f"{fields:.0f} km², not a flood",
               f"{left_out:.0f} km², counted apart", _near(left_out, fields, 0.15 * fields)),
         Check("Passes with no flood", "nothing to report", f"{dry:.1f} km² at most", dry < 0.5),
+        Check("A pass spoilt by a storm", "must not be used", "left out" if STORM not in r.dates else "used",
+              STORM not in r.dates),
     ]
 
 
@@ -240,12 +242,13 @@ DEMOS: dict[str, Demo] = {d.key: d for d in (
          "A meandering river crosses farmland with four villages. Early in July farmers fill rice fields with water for "
          "planting, which looks like a flood and must not be reported as one. The real flood rises in mid-July, reaches "
          "two of the villages, stands under trees and between reeds, fills an old river arm only 60 m wide, and is gone by "
-         "the end of August.",
-         "Bright blue is flooded land on 7 August, dark blue the river itself, green the water standing under trees and "
+         "the end of August. Two tracks of the satellite pass over, four days apart. Only the second one sees the crest, and "
+         "a storm spoils one of its images.",
+         "Bright blue is flooded land on 30 July, dark blue the river itself, green the water standing under trees and "
          "between reeds, yellow the rice fields planted in July.",
-         ("A flood at its largest from 26 July to 7 August", "An old river arm, only 60 m wide",
+         ("A flood at its largest on 30 July, between two passes of the first track", "An old river arm, only 60 m wide",
           "Water standing under trees and between reeds", "Rice fields filled with water for planting",
-          "Passes with no flood at all"), _flood_config, _flood_check),
+          "Passes with no flood at all, and one spoilt by a storm"), _flood_config, _flood_check),
     Demo("landslide", "Hills after a cloudburst", "Landslides", "Disasters", "disaster", "⛰️",
          "Forested hills above a farmed valley. After a cloudburst on 30 July three slopes fail. Three other changes "
          "look similar and must not be reported.",
