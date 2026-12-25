@@ -52,6 +52,9 @@ separated instead of assuming the ground only moves up and down:
 Combining directions also averages the atmosphere of more acquisition dates, which is why the tilt between
 the satellites nearly disappears.
 
+Repeated on 25 December 2026 with 9 to 10 pairs per direction and the app's faster way of reading files: r = 0.86, a tilt of
+35 mm/yr, and again 7 of the 10 comparisons below agree.
+
 ### Mexico City against published studies
 
 Five values taken from two peer-reviewed papers (page numbers in `examples/mexico_city.yaml`), compared
@@ -477,16 +480,16 @@ image, and was correctly not reported as new.
 ### Earthquake: M7.0, eastern Tibet, 22 October 2026
 
 The largest earthquake in and around India in the USGS catalogue since mid-June 2026 (us6000u43g, 192 km ENE of
-Nagqu, 18 km deep), at 4,100-5,757 m.
+Nagqu, 18 km deep), at 4,100-5,757 m. Run again on 25 December 2026 with the app's present rules.
 
 | | |
 |---|---|
 | Interferogram across the earthquake | NISAR GUNW, track 91 D, **Oct 18 → Oct 30** (12 days), 96 % of the area, coherence 0.64 |
 | Ground shift (line of sight, relative to the outer part of the area) | **up to 47 cm toward and 51 cm away from the satellite** |
 | Area that moved 5 cm or more | 2,653 km² (of about 3,600 km²) |
-| Possible damage, backscatter | none: 1.4 % of built-up land changed, the same as the 1.5 % that changes with no event in between |
+| Possible damage, backscatter | 1.8 ha of built-up land (2.2 %) changed by 3 dB or more in HH, against 0.6 % with no event in between; snow may play a part, because the images after it are from 30 October to 5 December |
 | Possible damage, coherence | 5.9 ha of built-up land (0.8 km² in the area) lost 0.3 or more coherence |
-| Possible landslides | 563 small scars (1,503 ha, 2.3× the no-event rate), all above 3,000 m in late autumn: labelled "possible (snow?)" |
+| Possible landslides | 4 spots (5.9 ha) on the 0.3 km² of forested slopes there, labelled "possible (snow or frost?)". The other 2,053 km² of steep slopes are grass, shrub or bare and cannot be checked. (Before the forest-only rule the app had flagged 563 small scars here.) |
 | People | HRSL has no tile over this area, so people are not counted |
 
 This run is what fixed three things. The first runs picked the shortest pair across the event (track 40 A,
