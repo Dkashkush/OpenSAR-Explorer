@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -201,7 +202,7 @@ def tracks(out: Path, demo: bool, area: str, **kw) -> None:
         d = flood_demo_config()
         cfg, found = dict(aoi=d.aoi, name="demo", start=None, end=None), scan_gcov(d.gcov_dir)
     else:
-        found = search_gcov(AOI.parse(cfg["aoi"], name=area), cfg["start"], cfg["end"])
+        found = search_gcov(AOI.parse(cfg["aoi"], name=area), *(date.fromisoformat(cfg[k]) for k in ("start", "end")))
     groups: dict = {}
     for x in found:
         groups.setdefault((x.track, x.flight_direction), []).append(x)
@@ -244,7 +245,7 @@ def speed(out: Path, demo: bool) -> None:
     session = make_session(None)
     for kw in (FLOOD, {**FLOOD, **KOSI_RIVER}):
         aoi = AOI.parse(kw["aoi"], name=kw["name"])
-        for x in search_gcov(aoi, "2026-07-26", "2026-07-27")[:2]:
+        for x in search_gcov(aoi, date(2026, 7, 26), date(2026, 7, 27))[:2]:
             t = time.time()
             final, size = probe(x.url, session)
             with fsspec.filesystem("https", encoded=True, skip_instance_cache=True).open(
