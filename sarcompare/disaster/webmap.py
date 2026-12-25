@@ -44,7 +44,7 @@ def flood_map(r) -> folium.Map:
     one = lambda c: LinearSegmentedColormap.from_list("c", [c, c])  # noqa: E731
     normal = (r.permanent | r.water[r.ref_index]).astype("float32")
     url, bounds = _overlay(r.map_grid, np.where(normal > 0, 1.0, np.nan), one(NORMAL_WATER), 0, 1, alpha=0.75)
-    folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Normal water (rivers, lakes)", show=True,
+    folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Normal water", show=True,
                                       interactive=False, zindex=1).add_to(m)
     if r.flooded_veg is not None and r.flooded_veg.any():
         veg = np.where(r.flooded_veg.any(axis=0) & ~r.flood.any(axis=0), 1.0, np.nan)
@@ -54,7 +54,7 @@ def flood_map(r) -> folium.Map:
     if r.rice is not None and r.rice.any():
         fields = np.where(r.rice.any(axis=0) & ~r.flood.any(axis=0) & (normal == 0), 1.0, np.nan)
         url, bounds = _overlay(r.map_grid, fields, one(RICE), 0, 1, alpha=0.75)
-        folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Rice fields being planted (not a flood)", show=True,
+        folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Rice planting, not a flood", show=True,
                                           interactive=False, zindex=2).add_to(m)
     days = np.where(r.flood.any(axis=0), r.days, np.nan)
     if np.isfinite(days).any():
@@ -70,14 +70,16 @@ def flood_map(r) -> folium.Map:
         blues = LinearSegmentedColormap.from_list("depth", ["#8cc4ff", "#2f7be6"])
         url, bounds = _overlay(r.map_grid, depth, blues, 0, 1, alpha=0.7)
         folium.raster_layers.ImageOverlay(url, bounds=bounds,
-                                          name=f"Water on {r.dates[k]}, the most of the period (pale = shallow)",
+                                          name=f"Water on {r.dates[k].day} {r.dates[k]:%B} (pale = shallow)",
                                           show=False, interactive=False, zindex=4).add_to(m)
     folium.Rectangle([[s, w], [n, e]], color="#1f2933", weight=2, fill=False, tooltip="Analysis area").add_to(m)
-    gj = zones_geojson(r)
+    gj = zones_geojson(r, calm_m=80, most=300)
     if gj["features"]:
-        features = [{**f, "properties": _zone_words(f["properties"])} for f in gj["features"][:300]]
-        folium.GeoJson({"type": "FeatureCollection", "features": features}, name="Flood zones (click for details)",
-                       style_function=lambda _: {"color": "#c2410c", "weight": 1.5, "fill": False},
+        features = [{**f, "properties": _zone_words(f["properties"])} for f in gj["features"]]
+        folium.GeoJson({"type": "FeatureCollection", "features": features}, show=r.clear,
+                       name="Flood zones (click one)" if r.clear else "Patches that looked flooded",
+                       style_function=lambda _: {"color": "#c2410c", "weight": 1.2, "fillOpacity": 0},
+                       highlight_function=lambda _: {"weight": 3},
                        tooltip=folium.GeoJsonTooltip(["label"], labels=False),
                        popup=folium.GeoJsonPopup(["text"], labels=False, max_width=280)).add_to(m)
     folium.LayerControl(position="topright", collapsed=False).add_to(m)

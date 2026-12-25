@@ -119,7 +119,7 @@ table.checks .no{color:#b23812;font-weight:600;white-space:nowrap}
 [data-testid="stMetric"]{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;
   box-shadow:var(--shadow)}
 [data-testid="stMetricLabel"]{color:var(--muted)}
-[data-testid="stMetricValue"]{font-family:"Plus Jakarta Sans",Inter,sans-serif;font-weight:700;color:var(--accent-ink)}
+[data-testid="stMetricValue"]{font-family:"Plus Jakarta Sans",Inter,sans-serif;font-weight:700;font-size:1.85rem;color:var(--accent-ink)}
 [data-testid="stBaseButton-primary"]{background:var(--accent);border-color:var(--accent);font-weight:600;
   box-shadow:0 1px 2px rgba(16,24,40,.12)}
 [data-testid="stBaseButton-primary"]:hover{background:var(--accent-deep);border-color:var(--accent-deep)}

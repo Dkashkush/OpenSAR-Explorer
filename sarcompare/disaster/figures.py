@@ -133,7 +133,7 @@ def timeline(r, theme="light"):
                          textcoords="offset points", ha="center", fontsize=7, color=t["ink2"])
     if has_people:
         axes[1].bar(dates, people, width=width, color="#c2410c")
-        axes[1].set_ylabel("people living there", fontsize=8)
+        axes[1].set_ylabel("people in or beside it", fontsize=8)
     axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%d %b\n%Y"))
     return to_png(fig)
 

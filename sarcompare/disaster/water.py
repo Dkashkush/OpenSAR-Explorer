@@ -305,10 +305,11 @@ def rice_planting(hh_db: np.ndarray, hv_db: np.ndarray, flood: np.ndarray, dates
     An image can be judged only when another follows 36 to 120 days later. A cell that showed such a crop before it went
     dark was a standing crop that really went under, and stays a flood. The majority within ``cells`` x ``cells`` decides.
 
-    Checked against Sentinel-2 photographs of the 2026 monsoon. On the Kosi plain (Bihar) this takes out 203 of the
-    218 km² of "flood" of 26 July: bare fields on 25 July, green on 19 August, harvested by 12 November. Around Morigaon
-    (Assam), where the camera saw a real flood in August, it takes out 47 of 243 km², harvested by 26 November. Between
-    11 and 13 dB the first figure moves by 3 km²; the second by 30, so where rice is sown thinly some of it is missed.
+    Checked against Sentinel-2 photographs of the 2026 monsoon. On the Kosi plain (Bihar) this takes out 348 of the
+    386 km² of "flood" of 26 July: bare fields on 25 July, green on 19 August, harvested by 12 November. Around Morigaon
+    (Assam), where the camera saw a real flood in August, it takes out 49 of 300 km², harvested by 26 November. Between
+    11 and 13 dB the first figure lies between 352 and 336 km², the second between 84 and 22, so where rice is sown thinly
+    some of it is missed.
     """
     from scipy.ndimage import uniform_filter
 
@@ -342,10 +343,11 @@ def water_under_plants(hh_db: np.ndarray, hv_db: np.ndarray, levels: np.ndarray,
     """Possible water between low plants, shape (date, y, x): both channels fell, but not as far as over open water.
     ``water`` is the share (0-1) of each cell that is mapped as water; only cells without any are looked at.
 
-    A weak sign. Against Sentinel-2 photographs of July to September 2026, 52-65 % of these cells were wet around Morigaon,
-    where the limits were chosen, and 27-57 % on the Kosi, against 14-28 % of other land within 200 m of water (wet: water,
-    or a moisture index at least as high as the greenness, the test for flooded rice of Xiao et al. 2005). The first image
-    has nothing earlier to compare with. Rice fields must be taken out afterwards (``rice_planting``).
+    A weak sign. Against Sentinel-2 photographs of July to September 2026, 29-54 % of these cells were wet around Morigaon,
+    where the limits were chosen, and 27-63 % on the Kosi: together about half, against a quarter of the other land within
+    200 m of water (wet: water, or a moisture index at least as high as the greenness, the test for flooded rice of Xiao et
+    al. 2005). The first image has nothing earlier to compare with. Rice fields must be taken out afterwards
+    (``rice_planting``).
     """
     from scipy.ndimage import binary_opening, distance_transform_edt
 

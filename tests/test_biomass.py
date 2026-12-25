@@ -233,7 +233,7 @@ def test_app_opens_on_home_with_real_results_and_no_demo():
     at.run()
     assert not at.exception
     html = " ".join(md.value for md in at.markdown)
-    assert 'class="opening"' in html and "189 km²" in html  # a real flood, not a demo
+    assert 'class="opening"' in html and "251 km²" in html  # a real flood, not a demo
     assert all(f"<h3>{t}</h3>" in html for t in ("Disasters", "Ground Motion", "Forests &amp; Biomass"))
     assert "How it works" in html and "Terms of use" in html  # footer
     root = Path(__file__).parents[1]

@@ -99,14 +99,18 @@ def show_flood_results(r):
     stt = r.stats
     m = st.columns(5 if r.clear else 3)
     if r.clear:
-        peak = r.dates[r.peak_index]
-        m[0].metric("Flooded at least once", f"{stt['flood_max_km2']:,.1f} km²")
-        m[1].metric(f"Largest flood ({peak:%Y})", f"{peak:%d %b}", help=f"Image with the most flooded land: {peak}")
-        m[2].metric("People living there", f"{stt['people_max']:,.0f}" if stt.get("people_max") is not None else "n/a",
-                    help="In the flooded land or right beside it, from the HRSL population map: where people live, not who was "
-                         "there on the day.")
-        m[3].metric("Cropland flooded", f"{stt['cropland_max_ha']:,.0f} ha" if stt.get("cropland_max_ha") is not None
-                    else "n/a")
+        peak = r.by_date[r.peak_index]
+        day = r.dates[r.peak_index]
+
+        def km2(v):
+            return "n/a" if v is None else f"{v:,.0f} km²" if v >= 100 else f"{v:,.1f} km²"
+
+        m[0].metric(f"Flood on {day.day} {day:%b}", km2(peak["flood_km2"]),
+                    help=f"Land under water on {day}, the image with the most flooded land.")
+        m[1].metric("People in or beside it", "n/a" if peak["people"] is None else f"{peak['people']:,.0f}",
+                    help="From the HRSL population map: where people live, not who was there on the day.")
+        m[2].metric("Cropland under it", km2(None if peak["cropland_ha"] is None else peak["cropland_ha"] / 100))
+        m[3].metric("Flooded at least once", km2(stt["flood_max_km2"]), help="On any image of the period.")
     else:
         m[0].metric("Largest flood", "none clear", help="No image shows clearly more water on land than the app finds by "
                                                         "mistake on an ordinary day.")

@@ -962,9 +962,15 @@ def page_help():
             "Not always. Farmers fill rice fields with water for planting, in India mostly from June to August, and one "
             "radar image cannot tell those from a flood. Later images can: a young rice crop has an echo of its own. The "
             "app finds those fields and leaves them out, but only when an image from about five weeks later exists, and "
-            "it may miss some where rice is sown thinly. In July 2026 it took 203 of 218 km² on the Kosi plain in Bihar "
+            "it may miss some where rice is sown thinly. In July 2026 it took 348 of 386 km² on the Kosi plain in Bihar "
             "for rice planting, and photographs agree. For a flood of the last few weeks, compare with a photograph or "
             "with local reports."),
+        "Does it find narrow channels and water under plants?": (
+            "Channels from about 60 m width on: in photographs of the Kosi and of Morigaon, the app had found 70 to 90 % of the "
+            "clear water in channels 60 to 120 m wide. Narrower ones are mostly missed. Water between low plants is often "
+            "dark enough to count as flood: around Morigaon in September, almost half of the flooded land looked green from "
+            "above and still stood in water. Where the sign is weaker, the app shows **possible water under plants** apart "
+            "and does not count it as flood, because only about half of such land was really wet."),
         "Can it warn me about a flood?": (
             "No. Satellites pass every few days, so the maps show where water was at each pass, after the fact. Flood "
             "warnings come from the India Meteorological Department (IMD), the Central Water Commission (CWC) and "

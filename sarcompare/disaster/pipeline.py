@@ -582,8 +582,9 @@ def water_texts(r: FloodResult) -> list[str]:
     return out
 
 
-def zones_geojson(r: FloodResult) -> dict:
-    """Outlines of the flood zones in degrees, true to about one map cell."""
+def zones_geojson(r: FloodResult, calm_m: float = 0.0, most: int | None = None) -> dict:
+    """Outlines of the flood zones in degrees, true to about one map cell. With ``calm_m`` they are for looking at: gaps and
+    inlets narrower than twice that are closed, and holes left out. ``most``: only the first so many zones."""
     import rasterio.features
     import shapely
     from pyproj import Transformer
@@ -599,9 +600,14 @@ def zones_geojson(r: FloodResult) -> dict:
         for g, v in rasterio.features.shapes(r.zone_labels.astype("int32"), mask=r.zone_labels > 0, connectivity=8,
                                              transform=r.map_grid.transform):
             shapes.setdefault(int(v), []).append(shape(g))
-    for z in r.zones:
+    for z in r.zones[:most]:
         if z.id in shapes:
-            outline = shapely.transform(unary_union(shapes[z.id]).simplify(r.map_grid.res), degrees)
+            outline = unary_union(shapes[z.id]).simplify(r.map_grid.res)
+            if calm_m:
+                closed = outline.buffer(calm_m, quad_segs=2).buffer(-calm_m, quad_segs=2)
+                outline = unary_union([shapely.Polygon(p.exterior) for p in getattr(closed, "geoms", [closed])]).simplify(
+                    2 * r.map_grid.res)
+            outline = shapely.transform(outline, degrees)
             feats.append({"type": "Feature", "geometry": mapping(outline), "properties": z.to_row()})
     return {"type": "FeatureCollection", "features": feats}
 

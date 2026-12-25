@@ -4,7 +4,8 @@
     python scripts/compare_camera.py packs                 # folder with the maps that the Real pictures workflow exports
     python scripts/compare_camera.py packs kosi-river      # only this place
 
-For each photograph and the NISAR pass nearest to it, on the ground that the camera could see:
+The photographs were picked by a rule, not by their result: for each NISAR pass the nearest one within six days that shows at
+least a quarter of the ground, with little haze. On the ground that the camera could see:
 
 * What counts as wet in the photograph. Water: green light above short-wave infrared (B03, B11). Plants in water: green land
   whose moisture index is at least as high as its greenness (LSWI + 0.05 >= EVI, the test for flooded rice of Xiao et al.
@@ -39,14 +40,19 @@ WAVELENGTH = {"B02": 490, "B03": 560, "B04": 665, "B08": 842, "B11": 1610}  # na
 WIDTHS = ((30, 70, "60-80 m"), (70, 110, "100-120 m"), (110, 190, "140-200 m"), (190, 1e9, "wider"))  # as measured on cells
 PLACES = {  # name: (file, box, (photograph, NISAR pass) pairs)
     "morigaon": ("flood_maps.npz", MORIGAON,
-                 (("2026-08-13", "2026-08-19"), ("2026-09-14", "2026-09-12"), ("2026-09-22", "2026-09-24"),
-                  ("2026-10-27", "2026-10-30"), ("2026-11-13", "2026-11-11"))),
+                 (("2026-08-18", "2026-08-19"), ("2026-09-14", "2026-09-12"), ("2026-09-22", "2026-09-24"),
+                  ("2026-10-07", "2026-10-06"), ("2026-10-22", "2026-10-18"), ("2026-11-01", "2026-10-30"),
+                  ("2026-11-11", "2026-11-11"), ("2026-11-26", "2026-11-23"))),
     "kosi-river": ("kosi_river_maps.npz", (86.28, 25.70, 86.66, 26.06),  # between the embankments
-                   (("2026-07-25", "2026-07-26"), ("2026-08-19", "2026-08-19"), ("2026-09-13", "2026-09-12"),
-                    ("2026-09-28", "2026-09-24"), ("2026-10-18", "2026-10-18"), ("2026-11-12", "2026-11-11"))),
+                   (("2026-06-25", "2026-06-20"), ("2026-07-25", "2026-07-26"), ("2026-08-19", "2026-08-19"),
+                    ("2026-09-13", "2026-09-12"), ("2026-09-20", "2026-09-24"), ("2026-10-03", "2026-10-06"),
+                    ("2026-10-18", "2026-10-18"), ("2026-11-02", "2026-10-30"), ("2026-11-12", "2026-11-11"),
+                    ("2026-11-19", "2026-11-23"))),
     "kosi-plain": ("kosi_maps.npz", (86.50, 25.80, 86.90, 26.15),  # the rice plain east of them
-                   (("2026-07-25", "2026-07-26"), ("2026-08-19", "2026-08-19"), ("2026-10-18", "2026-10-18"),
-                    ("2026-11-12", "2026-11-11"))),
+                   (("2026-06-25", "2026-06-20"), ("2026-07-25", "2026-07-26"), ("2026-08-19", "2026-08-19"),
+                    ("2026-09-03", "2026-08-31"), ("2026-09-13", "2026-09-12"), ("2026-09-20", "2026-09-24"),
+                    ("2026-10-03", "2026-10-06"), ("2026-10-18", "2026-10-18"), ("2026-11-02", "2026-10-30"),
+                    ("2026-11-12", "2026-11-11"), ("2026-11-19", "2026-11-23"))),
 }
 
 
@@ -104,10 +110,13 @@ def check(place: str, packs: Path) -> None:
     print(f"\n{place}: rice planting on 26 July {rice[peak].sum() * km2:.0f} km², flood {flood[peak].sum() * km2:.0f} km²")
     with ThreadPoolExecutor(3) as ex:
         shots = list(ex.map(lambda p: photograph(p[0], bbox, grid), pairs))
+    total = np.zeros((len(WIDTHS) + 1, 2))  # clear water by width, and all water: cells found, cells there
     for (day, passed), q in zip(pairs, shots):
         k, seen = dates.index(passed), q["seen"]
         wet = q["water"] | q["plants"]
         beside, body = binary_dilation(wet, AROUND) & ~wet, width(q["water"])
+        by_width = [q["clear"] & (body >= lo) & (body < hi) for lo, hi, _ in WIDTHS]
+        total += [((water[k] & a).sum(), a.sum()) for a in (*by_width, q["water"])]
         green = seen & ~q["water"] & (q["ndvi"] > 0.3)
         far = ~binary_dilation(water[k], AROUND, iterations=3)
         near = (distance_transform_edt(~(water[k] & ~rice[k])) * CELL <= 200) & ~water[k] & ~usual & ~veg[k]
@@ -119,7 +128,7 @@ def check(place: str, packs: Path) -> None:
         print(f"photograph {day}, NISAR {passed}: {seen.sum() * km2:.0f} km² seen, haze {q['haze']:.1f} %"
               + (" (too hazy)" if q["haze"] > 5 else "") + f"; water: camera {share(q['water'], seen)}, NISAR {share(water[k], seen)}")
         print("   clear water found by NISAR, by width: "
-              + ", ".join(f"{t} {share(water[k], q['clear'] & (body >= lo) & (body < hi))}" for lo, hi, t in WIDTHS)
+              + ", ".join(f"{t} {share(water[k], a)}" for a, (_, _, t) in zip(by_width, WIDTHS))
               + f"; all water {share(water[k], q['water'])}")
         print(f"   flooded land {land(flood[k])}; land that NISAR sees dry {land(~water[k] & ~usual)}")
         print(f"   green-looking flooded land that stands in water: {share(q['plants'], flood[k] & green)} of "
@@ -129,6 +138,9 @@ def check(place: str, packs: Path) -> None:
         print("   greenness (NDVI) of the rice fields of 26 July, its flood, dry land: " + ", ".join(
             f"{np.median(q['ndvi'][g & seen]):.2f}" if (g & seen).sum() > 100 else "-" for g in (rice[peak], flood[peak], never)),
             flush=True)
+    print("all photographs together, clear water found: " + ", ".join(
+        f"{t} {100 * found / max(there, 1):.0f} % of {there * km2:.1f} km²"
+        for t, (found, there) in zip((*(w[2] for w in WIDTHS), "all water, clear or not"), total)))
 
 
 if __name__ == "__main__":

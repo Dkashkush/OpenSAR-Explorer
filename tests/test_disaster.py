@@ -307,7 +307,7 @@ def test_flood_results_page(tmp_path):
     at.run()
     assert not at.exception, at.exception
     labels = {m.label: m.value for m in at.metric}
-    assert labels["Flooded at least once"].endswith("km²") and labels["Largest flood (2026)"] in ("26 Jul", "07 Aug")
+    assert labels["Flooded at least once"] == "75.9 km²" and labels["Flood on 7 Aug"] == "75.8 km²"
 
 
 def test_flood_results_page_without_a_clear_flood(tmp_path):
@@ -320,7 +320,7 @@ def test_flood_results_page_without_a_clear_flood(tmp_path):
     assert not at.exception, at.exception
     labels = {m.label: m.value for m in at.metric}
     assert labels["Largest flood"] == "none clear" and labels["Rice planting, not a flood"] == "2 km²"
-    assert "People living there" not in labels and any("No clear flood" in m.value for m in at.markdown)
+    assert "People in or beside it" not in labels and any("No clear flood" in m.value for m in at.markdown)
 
 
 def _disaster_page():
