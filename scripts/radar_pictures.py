@@ -19,6 +19,8 @@ import numpy as np
 from camera_pictures import PLATES, Frame, natural, on, opening_frame, save
 
 PEAK = "2026-07-26"
+KOSI = (86.28, 25.70, 86.66, 26.06)  # the box of the recorded run between the embankments
+KOSI_BANKS = (86.285, 25.785, 86.525, 26.055)  # its western part, where the river runs between its embankments
 KOSI_ARMS = (86.3150, 25.7159, 86.3752, 25.7758)  # river arms 60 to 120 m wide
 NO_DATA = np.array([222, 226, 228], "float32")[:, None, None]
 
@@ -183,8 +185,35 @@ def channels(packs: Path, out: Path) -> None:
     save(np.clip(found, 0, 255).astype("uint8"), out / "kosi_water.webp", 600, 66)
 
 
-PICTURES = {"flood": flood, "stay": stay, "channels": channels, "wayanad": wayanad, "quake": quake, "motion": motion,
-            "forest": forest}
+def crest(packs: Path, out: Path) -> None:
+    """The Kosi in September 2026: by the first track on the 24th, by the second on the 26th, and by camera on the 28th. The
+    whole box side by side for docs/real-data-results.md, and the part between the embankments, one by one, for the website.
+    Needs the tracks-kosi files as well."""
+    from scipy.ndimage import gaussian_filter
+
+    z = np.load(packs / "kosi_river_maps.npz")
+    meta, shape = json.loads(str(z["meta"])), tuple(int(v) for v in z["shape"])
+    water, flooded, fields = (np.unpackbits(z[n])[:int(np.prod(shape))].reshape(shape).astype(bool)
+                              for n in ("water", "flood", "rice"))
+
+    def three(f: Frame) -> list[np.ndarray]:
+        found = []
+        for day, track in (("2026-09-24", 98), ("2026-09-26", 120)):
+            k, image = meta["dates"].index(day), np.load(packs / f"track_river_{track:03d}_{day}.npz")
+            hh = onto(decibels(image["hh"]), json.loads(str(image["meta"]))["grid"], f)
+            known = water[k] & ~flooded[k] & ~fields[k]
+            found.append(land_and_water(hh, flooded[k], fields[k], known, meta["grid"], f, gaussian_filter))
+        return [np.clip(p, 0, 255).astype("uint8") for p in (*found, natural(on("2026-09-28", KOSI), f, 1.6))]
+
+    a, b, c = three(Frame(KOSI, 20))
+    gap = np.full((3, a.shape[1], 40), 255, "uint8")
+    save(np.concatenate([a, gap, b, gap, c], axis=2), Path("docs") / "kosi-september.webp", 1800, 62)
+    for name, picture in zip(("24", "26", "28"), three(Frame(KOSI_BANKS, 20))):
+        save(picture, out / f"kosi_sep{name}.webp", 800, 45)
+
+
+PICTURES = {"flood": flood, "stay": stay, "channels": channels, "crest": crest, "wayanad": wayanad, "quake": quake,
+            "motion": motion, "forest": forest}
 
 
 def main() -> None:

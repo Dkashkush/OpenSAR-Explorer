@@ -275,7 +275,7 @@ A NISAR track repeats after 12 days. Until 25 December 2026 the app used the one
 | Kosi plain | no clear flood (38.0 km²) | no clear flood (36.7 km²) |
 
 - **The largest flood that NISAR saw on the Kosi in 2026 fell between two passes of the first track.** That track measured 105 km² two days before it and
-  60 km² ten days after it. The second track saw it.
+  60 km² ten days after it. The second track saw it (picture below).
 - **Around Morigaon the first track had taken 57 km² of rice fields for flood.** Rice is sown thinly there, and from its side the young
   crop shows too weakly. The second track looks from the other side and sees it. The photographs agree: these fields are green in
   September and harvested in late November (table below). Tracks share what they know about rice for 24 days.
@@ -287,6 +287,12 @@ A NISAR track repeats after 12 days. Until 25 December 2026 the app used the one
   of them see the whole place, because at the edge of a swath the data end before the frame does. So the images come in pairs two or
   three days apart, and then there is none for nine or ten days. A flood that rises and falls within that gap is still missed. (An
   earlier version of this page expected an image every three to four days. That was wrong.)
+
+![The Kosi in September 2026: NISAR's first track on the 24th, its second track on the 26th, a photograph on the 28th](kosi-september.webp)
+
+*The Kosi, Bihar, in September 2026. Left: NISAR's track 98 on the 24th, 105 km² of land flooded (blue; rivers dark blue). Middle: track 120 on
+the 26th, 229 km². Right: a photograph (Sentinel-2) of the 28th, with muddy water from bank to bank. Pictures: `scripts/radar_pictures.py
+packs crest`.*
 
 In all three areas most flooded land "floods rarely" in the JRC record. That record is built from Landsat, which seldom sees
 through monsoon cloud, so it undercounts monsoon floods (the app says so).
@@ -446,7 +452,7 @@ slopes steeper than 15° (Copernicus DEM), HV drop of at least 3 dB measured aga
 
 | | Kullu (Beas valley) | Wayanad (Mundakkai–Chooralmala hills) |
 |---|---|---|
-| NISAR images | track 55 A: 2 before (Jun 18, 30), 4 after (Oct 4 – Nov 9) | track 12 A (frames 7 + 8): 1 before (Jun 27), 4 after (Nov 6 – Dec 12) |
+| NISAR images | track 55 A: 2 before (Jun 18, 30), 4 after (Oct 4 – Nov 9) | track 12 A (frames 7 + 8): 1 before (Jun 27), 4 after (Oct 1 – Nov 6) |
 | Forested steep slopes checked | 371.6 km² | 92.6 km² |
 | Steep grass, shrub, crop or bare slopes, not checked | 240.5 km² | 7.1 km² |
 | Possible scars | 1 of 1.1 ha at 3,663 m, marked "snow or frost?"; **photographs show the forest still standing** | **none** |
