@@ -818,10 +818,14 @@ def page_learn():
             "flood. The images that follow give them away: the young crop's upright stems stand in water and send the "
             "wave straight back, so within weeks the HH echo rises far above HV. A drained field does not do that. The "
             "app counts these fields apart, once an image from about five weeks later exists.\n"
-            "- **Under trees and tall crops** the L-band wave bounces off the water and the stems, so flooded "
-            "vegetation looks **brighter**; the app marks it as possible flooded vegetation.\n"
-            "- **People affected** come from a population map (where people live), so they are an estimate of "
-            "exposure, not a count of who was there.\n"
+            "- **Narrow channels** show from about 60 m width on: the water is mapped on cells of 20 m. A dark cell counts "
+            "only next to a clearly dark core, because dry sand and smooth crops can be nearly as dark as water.\n"
+            "- **Water under plants** is a weaker sign, so the app shows it apart and does not count it as flood. Between "
+            "grass, reeds and drowned crops the ground gets **darker**, though less than open water. Under trees the wave "
+            "bounces off the water and the trunks, so it gets **brighter**. In photographs of two Indian floodplains, about "
+            "half of the marked land was wet.\n"
+            "- **People** come from a population map (where people live), so they are an estimate of who lives in the flood "
+            "or right beside it, not a count of who was there.\n"
             "- **Snapshots, not live**: each image is the moment NISAR passed. For warnings, follow IMD, CWC and "
             "your state disaster management authority.")
     with tabs[4]:

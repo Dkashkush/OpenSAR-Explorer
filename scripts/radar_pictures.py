@@ -73,37 +73,19 @@ def land_and_water(hh, flooded, fields, known, grid, f, blur) -> np.ndarray:
 
 
 def flood(packs: Path, out: Path) -> None:
-    """Morigaon at the peak of the 2026 monsoon, at 20 m, on the frame of the opening photographs."""
-    from scipy.ndimage import gaussian_filter, uniform_filter
-
-    from sarcompare.disaster import water as W
+    """Morigaon at the peak of the 2026 monsoon, on the frame of the opening photographs."""
+    from scipy.ndimage import gaussian_filter
 
     z = np.load(packs / "flood_maps.npz")
-    meta = json.loads(str(z["meta"]))
-    dates, coarse = meta["dates"], meta["grid"]
-    files = [np.load(packs / f"flood_hh_{d}.npz") for d in dates]
-    fine = json.loads(str(files[0]["meta"]))["grid"]
-    cube = np.stack([decibels(p["hh"]) for p in files])
-    k, shape = dates.index(PEAK), (coarse["ny"], coarse["nx"])
-    known = np.unpackbits(z["permanent"])[:shape[0] * shape[1]].reshape(shape)
-    planted, flooded = (np.unpackbits(z[n])[:len(dates) * shape[0] * shape[1]].reshape(-1, *shape)[k].astype("float32")
-                        for n in ("rice", "flood"))
-    planted = uniform_filter(planted, 5) > uniform_filter(flooded, 5)  # the finer cells follow the 40 m map
-    y = fine["y0"] - (np.arange(fine["ny"]) + 0.5) * fine["res"]
-    x = fine["x0"] + (np.arange(fine["nx"]) + 0.5) * fine["res"]
-    at = np.ix_(np.clip((coarse["y0"] - y) // coarse["res"], 0, shape[0] - 1).astype(int),
-                np.clip((x - coarse["x0"]) // coarse["res"], 0, shape[1] - 1).astype(int))
-    known, planted = known[at].astype(bool), planted[at]
-    wet = W.water_maps(cube, np.array(meta["levels"]))
-    new = W.floods(wet, meta["ref_index"], known)[k]
-    for what, mask, key in (("flood", new & ~planted, "flood_km2"), ("rice planting", new & planted, "rice_km2")):
-        print(f"{what} on {PEAK}: {mask.sum() * fine['res'] ** 2 / 1e6:.0f} km² at {fine['res']:.0f} m, "
-              f"{meta['by_date'][k].get(key) or 0:.0f} km² in the recorded run")
-
+    meta, shape = json.loads(str(z["meta"])), tuple(int(v) for v in z["shape"])
+    k = meta["dates"].index(PEAK)
+    water, flooded, fields = (np.unpackbits(z[n])[:int(np.prod(shape))].reshape(shape)[k].astype(bool)
+                              for n in ("water", "flood", "rice"))
+    image = np.load(packs / f"flood_hh_{PEAK}.npz")
     f = Frame(MORIGAON, 12.5)
     f = f.part(*(round(v * n) for v, n in zip(OPENING, (f.nx, f.nx, f.ny, f.ny))))
-    hh = onto(cube[k], fine, f, "cubic")
-    img = land_and_water(hh, new & ~planted, new & planted, wet[k] & ~new, fine, f, gaussian_filter)
+    hh = onto(decibels(image["hh"]), json.loads(str(image["meta"]))["grid"], f, "cubic")
+    img = land_and_water(hh, flooded, fields, water & ~flooded & ~fields, meta["grid"], f, gaussian_filter)
     img = np.clip(img, 0, 255).astype("uint8")
     save(img, out / "morigaon_radar.webp", 2000, 52)
     save(img, out / "morigaon_radar_small.webp", 1100, 52)

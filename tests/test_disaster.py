@@ -47,6 +47,52 @@ def test_levels_stay_close_and_speckle_is_cleaned():
     assert water[0, 5:15, 5:15].all() and not water[0, 25, 25]
 
 
+def _speckled(db, seed=5, looks=10):
+    """An image in dB with the speckle that a 20 m cell of NISAR has."""
+    return (db + 10 * np.log10(np.random.default_rng(seed).gamma(looks, 1 / looks, db.shape))).astype("float32")
+
+
+def test_a_narrow_channel_is_mapped_and_dry_sand_is_not():
+    """A channel 60 m wide shows on 20 m cells. Sand just under the water level has no dark core, so it does not count."""
+    level, land = -13.8, np.full((200, 200), -8.0)
+    channel, sand, pond = (np.zeros((200, 200), bool) for _ in range(3))
+    channel[:, 100:103], sand[20:60, 20:60], pond[120:126, 30:36] = True, True, True
+    img = _speckled(np.select([channel | pond, sand], [-19.0, level - 0.8], land))
+    found = W.map_water(W.despeckle(img, 20), level, 20)
+    assert found[channel].mean() > 0.97 and found[pond].mean() > 0.97
+    assert found[sand].mean() < 0.02 and found[~(channel | sand | pond)].mean() < 0.005
+    coarse = 10 * np.log10((10 ** (img / 10)).reshape(100, 2, 100, 2).mean(axis=(1, 3)))
+    assert W.water_maps(coarse[None], np.array([level]))[0][:, 49:53].mean() < 0.1  # the same channel on 40 m cells
+
+
+def test_specks_and_river_rims_are_no_flood():
+    dark, core = np.zeros((60, 60), bool), np.zeros((60, 60), bool)
+    dark[5:8, 5:8] = dark[5:7, 20:25] = dark[5:7, 40:45] = True  # 9 cells (0.36 ha), and twice 10 cells (0.4 ha)
+    core[5:8, 5:8] = core[5, 20:25] = core[5, 40:44] = True  # the last one has too little of a dark core
+    kept = W.patches(dark, core, 20)
+    assert kept[5:7, 20:25].all() and kept.sum() == 10
+    river, today = np.zeros((60, 60), bool), np.zeros((60, 60), bool)
+    river[:, 20:30], today[:, 20:31], today[40:50, 31:36] = True, True, True  # one cell wider, and a real flood beside it
+    flood = W.new_water(today, river, today, 20)
+    assert not flood[:38].any() and flood[40:50, 30:36].all()
+
+
+def test_water_between_low_plants_is_a_class_of_its_own():
+    """Between reeds both channels fall, but not as far as over open water. Fields that dry out do not count: they lie far
+    from the water, or were as dark before."""
+    hh, hv, water = np.full((6, 60, 60), -8.0), np.full((6, 60, 60), -15.0), np.zeros((6, 60, 60), "float32")
+    flood, reeds, far, bare = (slice(None), slice(10, 20)), (slice(None), slice(20, 24)), (slice(None), slice(45, 55)), (
+        slice(0, 20), slice(2, 8))
+    hh[3][flood], hv[3][flood], water[3][flood] = -19, -26, 1
+    hh[3][reeds], hv[3][reeds], hh[3][far], hv[3][far] = -12.5, -19, -12.5, -19
+    for k in range(4):
+        hh[k][bare], hv[k][bare] = -12.5, -19  # bare until the crop grows
+    levels, drier = np.full(6, -13.8), np.array([True, True, False, False, True, True])
+    found = W.water_under_plants(hh, hv, levels, water, drier, 40)
+    assert found[3][reeds].mean() > 0.95 and not found[[0, 1, 2, 4, 5]].any()
+    assert not found[3][flood].any() and not found[3][far].any() and not found[3][bare].any()
+
+
 def test_duration_counts_the_time_each_image_stands_for():
     dates = [date(2026, 7, 1) + timedelta(days=12 * k) for k in range(5)]
     flags = np.zeros((5, 1, 1), bool)
@@ -79,6 +125,52 @@ def test_flood_demo_end_to_end(flood_run):
     assert r.clear and r.stats["error_km2"] < 0.5 and "Rice planting, not counted" in rep
     gj = json.loads(Path(r.outputs["zones_geojson"]).read_text())
     assert gj["features"] and gj["features"][0]["geometry"]["type"] in ("Polygon", "MultiPolygon")
+
+
+def test_the_maps_have_smaller_cells_than_the_levels(flood_run):
+    """Levels, plants and fields are judged on 40 m cells, water is mapped on 20 m cells inside them."""
+    from sarcompare.disaster.pipeline import FloodPipeline
+
+    r, _ = flood_run
+    assert r.grid.res == 40 and r.map_grid.res == 20 and r.water.shape[1:] == tuple(2 * n for n in r.hh_db.shape[1:])
+    assert r.map_grid.x[:2].mean() == r.grid.x[0] and r.map_grid.y[-2:].mean() == r.grid.y[-1]
+    assert r.fine_db is None  # let go of once the water is mapped
+    p = FloodPipeline(r.config)
+    p.search()
+    p.load()
+    power = 10 ** (p.result.fine_db[0].astype("float64") / 10)
+    ny, nx = r.grid.shape
+    coarse = 10 * np.log10(power.reshape(ny, 2, nx, 2).mean(axis=(1, 3)))
+    assert np.nanmax(np.abs(coarse - p.result.hh_db[0])) < 0.05  # the same measurements
+
+
+def test_40_m_cells_work_too_but_miss_parts_of_the_narrow_channel(tmp_path, flood_run):
+    from dataclasses import replace
+
+    from sarcompare.disaster.pipeline import FloodPipeline
+
+    r = FloodPipeline(replace(flood_run[0].config, resolution_m=40, output_dir=str(tmp_path))).run()
+    assert r.map_grid is r.grid and r.grid.res == 40 and r.clear
+    found = []
+    for result in (flood_run[0], r):
+        g = result.map_grid
+        channel = FloodScene.for_bbox().masks(*np.meshgrid(g.x, g.y))["channel"]
+        found.append(result.water[result.peak_index][channel].mean())
+    assert found[0] > 0.95 and found[1] < 0.9
+    assert r.by_date[r.peak_index]["flood_km2"] == pytest.approx(flood_run[0].by_date[PEAK]["flood_km2"], rel=0.02)
+
+
+def test_the_page_needs_no_maps_after_the_run(flood_run):
+    """The app lets go of the maps after a run; what the results page says must stay the same."""
+    from copy import copy
+
+    from sarcompare.disaster.report import plain_summary
+
+    r = copy(flood_run[0])
+    before = plain_summary(r)
+    r.slim()
+    assert r.water is None and r.hh_db is None and "Flooded land" in r.web_map
+    assert plain_summary(r) == before and flood_run[0].water is not None
 
 
 def test_summary_and_map(flood_run):
@@ -153,7 +245,7 @@ def _result(rows, error_km2, **stats):
 
     keys = ("date", "flood_km2", "open_km2", "rice_km2", "people", "cropland_ha")
     r = FloodResult(FloodConfig(aoi=list(DEMO_BBOX)), scenes=[SimpleNamespace(date=date.fromisoformat(v[0])) for v in rows],
-                    by_date=[dict(zip(keys, v)) for v in rows], rice=np.zeros((len(rows), 2, 2), bool))
+                    by_date=[dict(zip(keys, v)) for v in rows], rice_judged=np.zeros(len(rows), bool))
     r.stats.update(error_km2=error_km2, flood_max_km2=60.0, **stats)
     return r
 
@@ -166,10 +258,11 @@ def test_the_summary_says_when_a_flood_is_not_clear_or_too_recent():
     text = [t for _, t in plain_summary(kosi)]
     assert not kosi.clear and text[0].startswith("No clear flood") and "22.1 km²" in text[0] and "19 km²" in text[0]
     assert "203 km² of fields" in text[1] and not any("Largest flood" in t for t in text)
-    new = _result([("2026-07-14", 80.0, 40.0, None, 5000, 7900), ("2026-07-26", 5.0, 5.0, None, 10, 400)], 6.0)
+    new = _result([("2026-07-14", 80.0, 40.0, None, 5000, 7900), ("2026-07-26", 5.0, 5.0, None, 10, 400)], 6.0,
+                  peak_range_km2=[66.0, 97.0])
     text = " ".join(t for _, t in plain_summary(new))
     assert new.clear and "Largest flood on 2026-07-14: 80.0 km²" in text and "too recent to tell a flood from rice" in text
-    assert "About 40 km² of the flood is as dark as open water" in text
+    assert "About 40 km² of the flood is as dark as open water" in text and "it would be 66 or 97 km²" in text
 
 
 def test_shallow_water_is_told_from_open_water():
@@ -202,6 +295,7 @@ def _flood_results_page(data_dir, out_dir, error_km2=None):
     r = FloodPipeline(flood_demo_config(data_dir, out_dir)).run()
     if error_km2 is not None:
         r.stats["error_km2"] = error_km2
+    r.slim()  # as the app does after a run
     show_flood_results(r)
 
 

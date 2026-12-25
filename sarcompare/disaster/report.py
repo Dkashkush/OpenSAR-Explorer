@@ -27,9 +27,10 @@ def plain_summary(r) -> list[tuple[str, str]]:
         out += [(INFO, t) for t in water_texts(r)]
     elif st.get("flood_max_km2"):
         pk = r.by_date[r.peak_index]
-        people = f", home to about **{pk['people']:,.0f} people**" if pk.get("people") is not None else ""
+        people = (f" About **{pk['people']:,.0f} people** live in it or right beside it." if pk.get("people") is not None
+                  else "")
         out.append((WARN, f"**Largest flood on {dates[r.peak_index]}: {pk['flood_km2']:,.1f} km² of land under "
-                          f"water**{people}."))
+                          f"water**.{people}"))
         out += [(INFO, t) for t in water_texts(r)]
         extra = []
         if st.get("cropland_max_ha"):
@@ -49,8 +50,9 @@ def plain_summary(r) -> list[tuple[str, str]]:
                           "lakes."))
         out += [(INFO, t) for t in (water_texts(r) if r.by_date else [])]
     if st.get("flooded_veg_max_km2"):
-        out.append((INFO, f"NISAR also sees possible water under trees or tall crops on up to "
-                          f"{st['flooded_veg_max_km2']:,.1f} km² (L-band radar can; most satellites cannot)."))
+        out.append((INFO, f"Another {st['flooded_veg_max_km2']:,.1f} km² may have been water under plants (reeds, drowned "
+                          "crops, trees) at some time. It is a weak sign and not counted as flood: in photographs of two "
+                          "Indian floodplains, about half of such land was wet."))
     if "water_balanced_accuracy" in st:
         out.append((GOOD if st["water_balanced_accuracy"] >= 0.9 else INFO,
                     f"Checked against the 40-year JRC water record on parts of the area not used for training: "
@@ -74,7 +76,7 @@ def build_report(r) -> str:
     if st.get("rice_km2"):
         tiles.append((f"{st['rice_km2']:,.0f} km²", "Rice planting, not counted"))
     if r.clear and st.get("people_max") is not None:
-        tiles.append((f"{st['people_max']:,.0f}", "People living in flooded land"))
+        tiles.append((f"{st['people_max']:,.0f}", "People in or beside flooded land"))
     if r.clear and st.get("cropland_max_ha") is not None:
         tiles.append((f"{st['cropland_max_ha']:,.0f} ha", "Cropland flooded"))
     if "water_balanced_accuracy" in st:
@@ -91,11 +93,14 @@ def build_report(r) -> str:
         f"<tr><td>{e(d['date'])}{' (driest)' if i == r.ref_index else ''}</td><td>{num(d['water_km2'], 1)}</td>"
         f"<td>{num(d['flood_km2'], 1)}</td><td>{num(d['open_km2'], 1)}</td>"
         f"<td>{'too early to tell' if d['rice_km2'] is None else num(d['rice_km2'], 1)}</td>"
+        f"<td>{num(d['flooded_veg_km2'], 1)}</td>"
         f"<td>{num(d['people'])}</td><td>{num(d['cropland_ha'])}</td>"
         f"<td>{'' if r.levels is None else num(float(r.levels[i]), 1)}</td></tr>"
         for i, d in enumerate(r.by_date))
     by_date = ('<div class="scroll"><table><thead><tr><th>Image</th><th>Water (km²)</th><th>Flood (km²)</th>'
-               "<th>of it open water (km²)</th><th>Rice planting, not counted (km²)</th><th>People in flooded land</th><th>Cropland flooded (ha)</th><th>Water level (dB)</th></tr></thead>"
+               "<th>of it open water (km²)</th><th>Rice planting, not counted (km²)</th>"
+               "<th>Possible water under plants (km²)</th><th>People in or beside the flood</th>"
+               "<th>Cropland flooded (ha)</th><th>Water level (dB)</th></tr></thead>"
                f"<tbody>{rows}</tbody></table></div>")
     zrows = "".join(f"<tr><td>{z.id}</td><td>{z.area_ha:,.0f}</td><td>{z.lat:.4f}, {z.lon:.4f}</td><td>{z.first} → "
                     f"{z.last}</td><td>{z.days:.0f}</td><td>{z.people:,.0f}</td><td>{z.cropland_ha:,.0f}</td>"
@@ -121,17 +126,24 @@ def build_report(r) -> str:
         "<p>Calm water reflects the radar wave away like a mirror, so it is the darkest surface in NISAR's "
         "co-polarised (HH) image. For every image, the level separating water from land is learned over the area "
         "itself, from places the JRC Global Surface Water record shows as almost always water and places it never "
-        "saw wet, on 70 % of the area (2 km blocks); the other 30 % checks it. A flood is water that is not there on "
+        "saw wet, on 70 % of the area (2 km blocks); the other 30 % checks it. "
+        f"This is done on cells of {r.grid.res:.0f} m, where radar speckle hardly matters. The water is then mapped on cells of "
+        f"{r.map_grid.res:.0f} m, so that narrow channels show. Dry sand and smooth crops can be nearly as dark as water, so a "
+        f"dark cell counts only within {W.CORE_REACH_M:.0f} m of a core at least {W.CORE_DB:g} dB below the level, in patches of "
+        f"at least {W.PATCH_HA:g} ha. A flood is water that is not there on "
         "the driest image of the period and is not permanent water. Farmers also fill rice fields with water for "
         "planting. Those fields are told apart by the images that follow (36 to 120 days later): the young crop's upright "
         f"stems stand in water, so HH rises at least {W.RICE_RISE_DB:g} dB and ends up at least {W.RICE_GAP_DB:g} dB above HV, "
         "which a drained field does not do. They are counted apart, unless the crop already stood there before the water "
-        "came. Under trees and tall crops, water makes L-band "
-        "radar brighter instead (the wave bounces off the water and the stems); a rise of at least "
-        f"{cfg.rise_db:g} dB (and at least 2 dB more than the cross-polarised signal, which crop growth also raises) "
-        "in forest, wetland and mangrove near open water is reported as possible flooded vegetation; cropland is left "
-        "out, because rice paddies are flooded on purpose. People are counted from "
-        "the HRSL map (where people lived, not who was there on the day); cropland and built-up land from ESA "
+        "came.</p><p><strong>Water under plants</strong> is a weaker sign, so it is shown apart and not counted as flood. Between "
+        "low plants (grass, reeds, drowned crops) the radar wave still reaches the water: HH falls at least "
+        f"{W.PLANTS_DROP_HH:g} dB and HV at least {W.PLANTS_DROP_HV:g} dB below their level on the drier images, but not as far as "
+        f"over open water, within {W.PLANTS_REACH_M:.0f} m of mapped water. Under trees and tall plants the opposite happens: the "
+        f"wave bounces off the water and the stems, and HH rises by at least {cfg.rise_db:g} dB (and at least 2 dB more than HV, "
+        "which growing leaves also raise). That is reported in forest, wetland and mangrove only.</p>"
+        "<p>People are counted from "
+        "the HRSL map (where people lived, not who was there on the day). Most of them live at the edge of the flooded land, "
+        "because houses stand on higher ground. Cropland and built-up land come from ESA "
         "WorldCover 2021.</p><p><strong>Limits.</strong> Each image is a snapshot when NISAR passed (every few days); "
         "floods between passes are missed. Wind, heavy rain and wet sand can make land or water look different; "
         "steep slopes facing away from the radar can look dark like water. Not a warning system: follow IMD, CWC and "
@@ -150,7 +162,7 @@ def build_report(r) -> str:
 <p class="sub" style="margin:0 0 2px">OpenSAR Explorer · Disasters module (floods) · created by {e(__author__)} ·
 {e(__copyright__)}</p>
 <h1>Floods: {e(cfg.name)}</h1>
-<p class="sub">Area {w:.3f}–{ea:.3f}°E, {s:.3f}–{n:.3f}°N · grid {cfg.resolution_m:.0f} m · NISAR L2 GCOV,
+<p class="sub">Area {w:.3f}–{ea:.3f}°E, {s:.3f}–{n:.3f}°N · map cells {r.map_grid.res:.0f} m · NISAR L2 GCOV,
 {len(r.scenes)} images{f" from {r.dates[0]} to {r.dates[-1]}" if r.scenes else ""} · generated
 {datetime.now():%Y-%m-%d %H:%M}</p>
 {banner}

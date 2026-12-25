@@ -140,6 +140,12 @@ class Grid:
 
         return make_da(values, self.x, self.y, self.crs, name)
 
+    def finer(self, f: int) -> "Grid":
+        """The same area on cells ``f`` times smaller: each cell is split into f x f."""
+        small, k = self.res / f, np.arange(f)
+        return Grid(self.crs, (self.x[:, None] - self.res / 2 + (k + 0.5) * small).ravel(),
+                    (self.y[:, None] + self.res / 2 - (k + 0.5) * small).ravel())
+
     @classmethod
     def around(cls, aoi, crs: str, res: float) -> "Grid":
         w, s, e, n = aoi.bounds_in(crs)

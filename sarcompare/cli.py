@@ -312,7 +312,7 @@ def main(argv=None) -> int:
     fl.add_argument("--end", help="last date, YYYY-MM-DD")
     fl.add_argument("--direction", choices=["ASCENDING", "DESCENDING"])
     fl.add_argument("--max-dates", type=int, help="acquisition dates to use, spread over the period (default 12)")
-    fl.add_argument("--resolution-m", type=float, help="map cell size in metres (default 40)")
+    fl.add_argument("--resolution-m", type=float, help="map cell size in metres (default 20)")
     fl.add_argument("--min-zone-ha", type=float, help="smallest flood zone (default 5 ha)")
     fl.add_argument("--gcov-dir", help="use GCOV .h5 files from this folder instead of searching ASF")
     fl.add_argument("--output-dir")

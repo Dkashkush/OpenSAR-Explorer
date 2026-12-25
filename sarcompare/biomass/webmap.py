@@ -11,6 +11,7 @@ import folium
 import matplotlib
 import numpy as np
 from branca.colormap import LinearColormap
+from PIL import Image
 from pyproj import Transformer
 
 from ..maps import _base, _keep_fitted, _zoom_for
@@ -31,12 +32,14 @@ FOREST_PLACES = {
 
 def _overlay(grid, arr, cmap, vmin, vmax, alpha=0.85) -> tuple[str, list]:
     merc = grid.da(arr, "v").rio.reproject("EPSG:3857")
-    vals = merc.values.astype("float64")
+    vals = merc.values.astype("float32")
     norm = matplotlib.colors.Normalize(vmin=vmin, vmax=vmax, clip=True)
-    rgba = cmap(norm(np.nan_to_num(vals)))
-    rgba[..., 3] = np.where(np.isfinite(vals), alpha, 0.0)
+    # a PNG with a palette (0 = clear, 1-255 = the colours) is several times smaller than one with full colours
+    index = np.where(np.isfinite(vals), 1 + np.round(254 * norm(np.nan_to_num(vals))), 0).astype("uint8")
+    image = Image.fromarray(index, "P")
+    image.putpalette(bytes(3) + cmap(np.linspace(0, 1, 255), bytes=True)[:, :3].tobytes())
     buf = io.BytesIO()
-    matplotlib.image.imsave(buf, rgba, format="png")
+    image.save(buf, "PNG", transparency=bytes(1) + bytes([round(255 * alpha)]) * 255)
     xs, ys = merc.x.values, merc.y.values
     dx, dy = abs(xs[1] - xs[0]) / 2, abs(ys[1] - ys[0]) / 2
     tr = Transformer.from_crs("EPSG:3857", "EPSG:4326", always_xy=True)

@@ -4,9 +4,9 @@ stand-ins for the JRC Global Surface Water occurrence, the HRSL population map a
 synthetic: not a real place.
 
 A meandering river crosses farmland with villages; forest to the north, grassland to the south. The monsoon flood
-rises on the third image, peaks on the fourth and fifth (reaching a village and land that rarely floods, and
-standing under the riverside forest), recedes on the sixth and is gone by the last image. On the sixth image wind
-roughens the water, which brightens it. A look-alike must not be reported: well away from the river, farmers fill rice
+rises on the third image, peaks on the fourth and fifth (reaching a village and land that rarely floods, standing
+under the riverside forest and between reeds, and filling an old river arm only 60 m wide), recedes on the sixth and is
+gone by the last image. On the sixth image wind roughens the water, which brightens it. A look-alike must not be reported: well away from the river, farmers fill rice
 fields with water on the second image and plant them, and the young crop's stems then brighten HH far above HV (the real
 lesson from the Kosi plain in July 2026).
 """
@@ -23,10 +23,11 @@ from pyproj import Transformer
 from ..biomass.demo import _geo_grid, _write_tif, write_gcov_h5
 
 DEMO_BBOX = (91.70, 26.15, 91.84, 26.27)
-DEMO_VERSION = "2"
+DEMO_VERSION = "3"
 DEMO_DATES = [date(2026, 6, 20) + timedelta(days=12 * k) for k in range(8)]
 FLOOD_REACH_M = [0, 0, 1500, 3000, 3000, 1500, 0, 0]  # how far from the river the water reaches, per image
 PEAK = 3
+CHANNEL_M = 60  # width of the old river arm
 PADDY_DB = [(-10, -17), (-19, -26), (-18, -25), (-12, -21), (-7, -20), (-3, -18), (-1.5, -17), (-1, -16.5)]  # HH, HV per image
 CRS = "EPSG:32646"
 
@@ -60,11 +61,13 @@ class FloodScene:
         upland_forest = d > 4500
         forest = (forest_strip | upland_forest) & ~village
         grass = (d < -4500) & ~village
-        crop = ~(river | village | forest | grass)
+        reeds = (d > -3160) & (d < -3000) & (u > -6500) & (u < -3200) & ~village  # just beyond the flooded fields
+        channel = (np.abs(u + 2500 - 120 * np.sin(d / 400)) < CHANNEL_M / 2) & (d > -5400) & (d <= -3000)
+        crop = ~(river | village | forest | grass | reeds)
         paddy = crop & (d < -3300) & (d > -4100) & (u > 1500) & (u < 4000)  # beyond the reach of the flood
         seasonal = (np.abs(d) < 2500) & ~river  # floods most years (JRC 10-75 %)
         return dict(river=river, village=village, forest=forest, forest_strip=forest_strip & ~village, grass=grass,
-                    crop=crop, paddy=paddy, seasonal=seasonal)
+                    crop=crop, paddy=paddy, seasonal=seasonal, reeds=reeds, channel=channel)
 
     def backscatter(self, x, y, k: int, rng) -> tuple[np.ndarray, np.ndarray]:
         """HH and HV (linear power) on image ``k``, with speckle."""
@@ -76,11 +79,13 @@ class FloodScene:
         wet = m["river"] | ((d < FLOOD_REACH_M[k]) & ~m["forest"] & ~m["village"] if FLOOD_REACH_M[k] else m["river"])
         if FLOOD_REACH_M[k] >= 3000:
             wet |= m["village"] & (d < 3000) & (d > 2000)  # the low part of a village goes under
+            wet |= m["channel"]
         rough = 6.0 if k == 5 else 0.0  # wind on the water
         db_hh = np.where(wet, -22.0 + rough, db_hh)
         db_hv = np.where(wet, -28.0 + rough, db_hv)
         if FLOOD_REACH_M[k] >= 3000:  # water under the riverside forest: double bounce brightens HH
             db_hh = np.where(m["forest_strip"], db_hh + 5.0, db_hh)
+            db_hh, db_hv = (np.where(m["reeds"], a - 4.5, a) for a in (db_hh, db_hv))  # and between reeds: both fall
         looks = 4.8
         sp = rng.gamma(looks, 1 / looks, size=(2,) + np.shape(x))
         return (10 ** (db_hh / 10) * sp[0]).astype("float32"), (10 ** (db_hv / 10) * sp[1]).astype("float32")
@@ -120,7 +125,7 @@ def write_references(folder: Path, scene: FloodScene, bbox=DEMO_BBOX, seed=7) ->
     step = 0.0002  # WorldCover
     lons, lats = _geo_grid(bbox, step)
     m = scene.masks(*tr.transform(*np.meshgrid(lons, lats)))
-    wc = np.select([m["river"], m["village"], m["forest"], m["grass"], m["crop"]], [80, 50, 10, 30, 40], 30)
+    wc = np.select([m["river"], m["village"], m["forest"], m["grass"] | m["reeds"], m["crop"]], [80, 50, 10, 30, 40], 30)
     files["worldcover"] = folder / "worldcover_2021_synthetic.tif"
     _write_tif(files["worldcover"], wc, lons, lats, step, "uint8", nodata=0)
     return {k: str(v) for k, v in files.items()}

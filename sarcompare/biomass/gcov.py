@@ -172,6 +172,7 @@ class Backscatter:
     looks: float | None = None
     valid_fraction: float = 1.0
     notes: list[Note] = field(default_factory=list)
+    fine: xr.DataArray | None = None  # the co-polarised channel on smaller cells, in dB and half precision
 
 
 def block_average(arr: np.ndarray, x: np.ndarray, y: np.ndarray, res: float,
@@ -225,9 +226,10 @@ def _ident(h5, key: str):
 
 
 def read_gcov(source, aoi: AOI, resolution_m: float = 100.0, frequency: str = "A",
-              name: str | None = None) -> Backscatter:
+              name: str | None = None, fine_m: float | None = None) -> Backscatter:
     """Read HV (and HH) over ``aoi`` from a GCOV file (path or open file-like object) and average to
-    ``resolution_m`` cells. Invalid samples (mask 0 or fill) and non-positive values are left out."""
+    ``resolution_m`` cells. Invalid samples (mask 0 or fill) and non-positive values are left out. With ``fine_m``, HH
+    (HV when there is no HH) is also averaged to these smaller cells."""
     import h5py
 
     fname = source_name(source, name)
@@ -269,6 +271,10 @@ def read_gcov(source, aoi: AOI, resolution_m: float = 100.0, frequency: str = "A
     hv, cx, cy = block_average(layers[cross], xs, ys, resolution_m)
     hh = block_average(layers[co], xs, ys, resolution_m)[0] if co else None
     crs = f"EPSG:{epsg}"
+    fine = None
+    if fine_m:
+        small, fx, fy = block_average(layers[co or cross], xs, ys, fine_m)
+        fine = make_da(to_db(small).astype("float16"), fx, fy, crs, "fine")
     vf = float(np.isfinite(layers[cross]).mean())
     if vf < 0.5:
         notes.append(Note("load", WARN, f"NISAR {when}: only {vf:.0%} of the area has valid backscatter in this "
@@ -280,7 +286,7 @@ def read_gcov(source, aoi: AOI, resolution_m: float = 100.0, frequency: str = "A
                        track=int(np.asarray(track).ravel()[0]) if track is not None else info.get("track"),
                        direction=direction or info.get("direction"),
                        frame=int(np.asarray(frame).ravel()[0]) if frame is not None else info.get("frame"),
-                       looks=looks, valid_fraction=vf, notes=notes)
+                       looks=looks, valid_fraction=vf, notes=notes, fine=fine)
 
 
 class NoGCOVError(RuntimeError):
@@ -299,10 +305,17 @@ class GCOVStages:
     """Search and load stages shared by the modules that use NISAR GCOV (Forests & Biomass, Disasters). The
     pipeline provides ``cfg`` (aoi, start, end, gcov_source, gcov_dir, flight_direction, max_dates, resolution_m,
     frequency, earthdata_token), ``aoi``, ``result`` (products, scenes, grid, hv_db, hh_db), ``emit`` and
-    ``on_event``."""
+    ``on_event``. A pipeline that also needs smaller cells sets ``fine_m``, a whole fraction of ``cell_m``; they arrive in
+    ``result.fine_db`` (date, y, x) on ``result.map_grid``."""
 
     min_dates_note = "changes need at least three images to be dated and confirmed"
+    fine_m: float | None = None
     _asf_session = None
+
+    @property
+    def cell_m(self) -> float:
+        """The cells everything is read onto."""
+        return self.cfg.resolution_m
 
     # ------------------------------------------------------------------ search
     def search(self) -> list[Product]:
@@ -341,21 +354,23 @@ class GCOVStages:
     def _read(self, p: Product) -> Backscatter:
         cfg = self.cfg
         if p.local_path is not None:
-            return read_gcov(p.local_path, self.aoi, cfg.resolution_m, cfg.frequency, name=p.name)
+            return read_gcov(p.local_path, self.aoi, self.cell_m, cfg.frequency, name=p.name, fine_m=self.fine_m)
         from ..remote import open_remote
 
         with open_remote(p.url, self._session()) as f:
-            return read_gcov(f, self.aoi, cfg.resolution_m, cfg.frequency, name=p.name)
+            return read_gcov(f, self.aoi, self.cell_m, cfg.frequency, name=p.name, fine_m=self.fine_m)
 
     def load(self) -> None:
         from ..remote import AccessError
 
-        r, cfg = self.result, self.cfg
+        r = self.result
         if any(p.local_path is None for p in r.products):
             self.emit("load", f"Reading {len(r.products)} NISAR images directly from ASF, only the part over your area",
                       [Note("load", INFO, "Each GCOV file is several GB; only the few tens of MB over your area are "
                                           "transferred, then averaged to "
-                                          f"{cfg.resolution_m:.0f} m cells (this also removes radar speckle).")])
+                                          f"{self.cell_m:.0f} m cells (this also removes radar speckle)"
+                                          + (f", and HH to {self.fine_m:.0f} m cells for the maps." if self.fine_m
+                                             else "."))])
         scenes, skipped = [], []
         for k, p in enumerate(r.products):
             self.on_event(StageEvent("load", f"{k + 1}/{len(r.products)}: NISAR {p.date1}", progress=k / len(r.products)))
@@ -372,20 +387,27 @@ class GCOVStages:
 
         from .reference import Grid
 
-        grid = Grid.around(self.aoi, str(scenes[0].hv.rio.crs), cfg.resolution_m)
+        grid = Grid.around(self.aoi, str(scenes[0].hv.rio.crs), self.cell_m)
+        small = grid.finer(round(self.cell_m / self.fine_m)) if self.fine_m else None
         by_date: dict = {}
         for s in scenes:
             by_date.setdefault(s.date, []).append(s)
-        hv, hh, merged = [], [], []
+        hv, hh, fine, merged = [], [], [], []
         for d, group in by_date.items():
             a = np.full(grid.shape, np.nan, "float32")
             b = np.full(grid.shape, np.nan, "float32")
+            c = np.full(small.shape, np.nan, "float16") if small else None
             for s in group:  # frames of one pass: fill the gaps of the first from the next
                 a = np.where(np.isnan(a), self._on_grid(s.hv, grid), a)
                 if s.hh is not None:
                     b = np.where(np.isnan(b), self._on_grid(s.hh, grid), b)
+                if small:
+                    gaps = np.isnan(c)
+                    c[gaps] = self._on_grid(s.fine, small)[gaps]
+                    s.fine = None  # it is on the grid now; keeping both would double the memory
             hv.append(a)
             hh.append(b)
+            fine.append(c)
             merged.append(group[0] if len(group) == 1 else replace(
                 group[0], name=" + ".join(s.name for s in group), frame="+".join(str(s.frame) for s in group),
                 valid_fraction=float(np.isfinite(a).mean()),
@@ -398,6 +420,8 @@ class GCOVStages:
         r.scenes, r.grid = scenes, grid
         r.hv_db = to_db(np.stack(hv)).astype("float32")
         r.hh_db = to_db(np.stack(hh)).astype("float32") if any(s.hh is not None for s in scenes) else None
+        if small:
+            r.map_grid, r.fine_db = small, np.stack(fine)
         notes = skipped + [n for s in scenes for n in s.notes]
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
@@ -412,7 +436,8 @@ class GCOVStages:
         if str(da.rio.crs) == grid.crs:
             out = da.reindex(x=grid.x, y=grid.y, method="nearest", tolerance=grid.res / 4)
         else:
-            out = da.rio.reproject_match(grid.da(np.zeros(grid.shape, "float32"), "t"), resampling=5)  # average
+            out = da.astype("float32").rio.reproject_match(grid.da(np.zeros(grid.shape, "float32"), "t"),
+                                                           resampling=5)  # average
         return np.asarray(out.values, dtype="float32")
 
 

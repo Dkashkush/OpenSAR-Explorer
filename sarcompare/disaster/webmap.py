@@ -25,6 +25,14 @@ FLOOD_PLACES = {
 }
 
 
+def _zone_words(p: dict) -> dict:
+    """What the map says about a flood zone: a short label, and more on a click."""
+    return {"label": f"Zone {p['zone']}: {p['people']:,} people",
+            "text": f"<b>Flood zone {p['zone']}</b><br>{p['area_ha']:,.0f} ha · about {p['people']:,} people in or beside it"
+                    f"<br>Under water {html.escape(p['first_seen'])} → {html.escape(p['last_seen'])} "
+                    f"(~{p['days_flooded']} days)<br>Cropland {p['cropland_ha']:,.0f} ha"}
+
+
 def flood_map(r) -> folium.Map:
     from .pipeline import zones_geojson
 
@@ -35,23 +43,23 @@ def flood_map(r) -> folium.Map:
     t = THEMES["light"]
     one = lambda c: LinearSegmentedColormap.from_list("c", [c, c])  # noqa: E731
     normal = (r.permanent | r.water[r.ref_index]).astype("float32")
-    url, bounds = _overlay(r.grid, np.where(normal > 0, 1.0, np.nan), one(NORMAL_WATER), 0, 1, alpha=0.75)
+    url, bounds = _overlay(r.map_grid, np.where(normal > 0, 1.0, np.nan), one(NORMAL_WATER), 0, 1, alpha=0.75)
     folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Normal water (rivers, lakes)", show=True,
                                       interactive=False, zindex=1).add_to(m)
     if r.flooded_veg is not None and r.flooded_veg.any():
         veg = np.where(r.flooded_veg.any(axis=0) & ~r.flood.any(axis=0), 1.0, np.nan)
-        url, bounds = _overlay(r.grid, veg, one(FLOODED_VEG), 0, 1, alpha=0.75)
-        folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Possible flooded vegetation", show=True,
+        url, bounds = _overlay(r.map_grid, veg, one(FLOODED_VEG), 0, 1, alpha=0.75)
+        folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Possible water under plants", show=True,
                                           interactive=False, zindex=2).add_to(m)
     if r.rice is not None and r.rice.any():
         fields = np.where(r.rice.any(axis=0) & ~r.flood.any(axis=0) & (normal == 0), 1.0, np.nan)
-        url, bounds = _overlay(r.grid, fields, one(RICE), 0, 1, alpha=0.75)
+        url, bounds = _overlay(r.map_grid, fields, one(RICE), 0, 1, alpha=0.75)
         folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Rice fields being planted (not a flood)", show=True,
                                           interactive=False, zindex=2).add_to(m)
     days = np.where(r.flood.any(axis=0), r.days, np.nan)
     if np.isfinite(days).any():
         vmax = max(12.0, float(np.nanmax(days)))
-        url, bounds = _overlay(r.grid, days, _blues(t), 0, vmax, alpha=0.85)
+        url, bounds = _overlay(r.map_grid, days, _blues(t), 0, vmax, alpha=0.85)
         folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Flooded land (darker = longer)", show=True,
                                           interactive=False, zindex=3).add_to(m)
     if r.peak_index is not None:
@@ -60,22 +68,18 @@ def flood_map(r) -> folium.Map:
         if r.open_water is not None:
             depth[r.flood[k] & ~r.open_water[k]] = 0.0
         blues = LinearSegmentedColormap.from_list("depth", ["#8cc4ff", "#2f7be6"])
-        url, bounds = _overlay(r.grid, depth, blues, 0, 1, alpha=0.7)
+        url, bounds = _overlay(r.map_grid, depth, blues, 0, 1, alpha=0.7)
         folium.raster_layers.ImageOverlay(url, bounds=bounds,
                                           name=f"Water on {r.dates[k]}, the most of the period (pale = shallow)",
                                           show=False, interactive=False, zindex=4).add_to(m)
     folium.Rectangle([[s, w], [n, e]], color="#1f2933", weight=2, fill=False, tooltip="Analysis area").add_to(m)
     gj = zones_geojson(r)
     if gj["features"]:
-        layer = folium.FeatureGroup(name="Flood zones (click for details)", show=True).add_to(m)
-        for f in gj["features"][:300]:
-            p = f["properties"]
-            popup = (f"<b>Flood zone {p['zone']}</b><br>{p['area_ha']:,.0f} ha · about {p['people']:,} people"
-                     f"<br>Under water {html.escape(p['first_seen'])} → {html.escape(p['last_seen'])} "
-                     f"(~{p['days_flooded']} days)<br>Cropland {p['cropland_ha']:,.0f} ha")
-            folium.GeoJson(f, style_function=lambda _: {"color": "#c2410c", "weight": 1.5, "fill": False},
-                           tooltip=f"Zone {p['zone']}: {p['people']:,} people",
-                           popup=folium.Popup(popup, max_width=280)).add_to(layer)
+        features = [{**f, "properties": _zone_words(f["properties"])} for f in gj["features"][:300]]
+        folium.GeoJson({"type": "FeatureCollection", "features": features}, name="Flood zones (click for details)",
+                       style_function=lambda _: {"color": "#c2410c", "weight": 1.5, "fill": False},
+                       tooltip=folium.GeoJsonTooltip(["label"], labels=False),
+                       popup=folium.GeoJsonPopup(["text"], labels=False, max_width=280)).add_to(m)
     folium.LayerControl(position="topright", collapsed=False).add_to(m)
     _keep_fitted(m, w, s, e, n)
     return m

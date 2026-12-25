@@ -14,12 +14,19 @@ never saw wet may really be under water, and learning from that day would push t
 Each image then moves that level by at most 1 dB, following how its known water compares (wind and rain roughen
 water and brighten it).
 
+Two cell sizes. The level is learned on cells of 40 m, where speckle hardly matters. The water itself is mapped on cells
+of 20 m, because a channel 60 m wide is mixed with its bright banks in a 40 m cell. Dry sand and smooth crops can be just
+under the level too, but real water also has a core at least 2.5 dB darker. So a dark cell counts only near such a core
+(40 m), and a patch only from 0.4 ha on.
+
 Flooded vegetation. Under trees or tall crops standing in water, the L-band wave bounces off the water and then
 the stems back to the satellite ("double bounce"), so HH gets brighter, not darker. NISAR can see this; C-band
 Sentinel-1 mostly cannot. Growing crops also brighten HH, but they brighten HV (volume scattering from leaves) as
 much or more, while double bounce raises HH far more than HV. So a cell is reported as possible flooded vegetation
 only when, on vegetated land near open water that day, HH rises by at least ``rise_db`` above its dry level AND
 HH rises at least ``ratio_rise_db`` more than HV does (a weaker signal than open water, labelled as such).
+Low plants standing in water (grass, reeds, floating plants, drowned crops) do the opposite: the wave passes between
+them and both HH and HV drop, though less than over open water. See ``water_under_plants``.
 
 Floods. Water that is not normally there: not water on the driest image of the period (the reference), and not
 permanent water in the JRC record. On a floodplain this includes the seasonal spreading of the river, which is
@@ -39,9 +46,12 @@ import numpy as np
 
 from ..biomass.analysis import separate, spatial_blocks
 
-__all__ = ["WaterCheck", "check_image", "clean", "common_levels", "drier_images", "duration_days", "flooded_vegetation",
-           "floods", "median_db", "open_water", "ordinary_error", "reference_classes", "reference_index",
-           "rice_planting", "score", "spatial_blocks", "stable_thresholds", "water_maps"]
+__all__ = ["WaterCheck", "check_image", "clean", "common_levels", "despeckle", "drier_images", "duration_days",
+           "flooded_vegetation", "map_water", "median_db", "new_water", "open_water", "ordinary_error", "patches",
+           "reference_classes", "reference_index", "rice_planting", "score", "spatial_blocks", "stable_thresholds",
+           "water_maps", "water_under_plants"]
+
+SQUARE = np.ones((3, 3), bool)
 
 
 @dataclass
@@ -143,9 +153,64 @@ def score(img_db: np.ndarray, level: float, water: np.ndarray, land: np.ndarray,
 
 
 def water_maps(cube_hh_db: np.ndarray, levels: np.ndarray) -> np.ndarray:
-    """Open water per image (HH below that image's level, speckle cleaned); False where there is no data. Water
-    narrower than two cells is not mapped reliably at this cell size."""
+    """Wide open water per image (HH below that image's level, only patches three cells wide): a quick, cautious map to
+    choose the driest image and the drier ones. ``map_water`` makes the maps that count."""
     return clean(np.isfinite(cube_hh_db) & (cube_hh_db < levels[:, None, None]))
+
+
+# ---------------------------------------------------------------------- mapping water on small cells
+CORE_DB = 2.5  # real water has a core at least this much darker than the level; dry sand and smooth crops do not
+CORE_REACH_M = 40.0  # a cell between the level and the core counts within this distance of the core
+PATCH_HA, CORE_HA = 0.4, 0.2  # the smallest patch of water, and how much of it must be core
+LEVEL_SURE_DB = 0.5  # how well the level is known: the flood's size is also given for a level this much lower and higher
+LOOKS_20M = 10.0  # speckle of a 20 m cell of NISAR GCOV, as equivalent looks; larger cells average more
+
+
+def despeckle(db: np.ndarray, cell_m: float) -> np.ndarray:
+    """A 3 x 3 Lee filter (dB in, dB out): even ground is smoothed, while edges and narrow channels stay sharp."""
+    from scipy.ndimage import uniform_filter
+
+    ok = np.isfinite(db)
+    p = np.where(ok, 10 ** (np.where(ok, db, 0).astype("float32") / 10), 0)
+    n = np.maximum(uniform_filter(ok.astype("float32"), 3), 1e-6)
+    mean = uniform_filter(p, 3) / n
+    spread = np.maximum(uniform_filter(p * p, 3) / n - mean**2, 0) / np.maximum(mean**2, 1e-12)
+    noise = 1 / (LOOKS_20M * (cell_m / 20) ** 2)
+    keep = np.clip((spread - noise) / np.maximum(spread * (1 + noise), 1e-12), 0, 1)
+    return np.where(ok, 10 * np.log10(np.maximum(mean + keep * (p - mean), 1e-6)), np.nan).astype("float32")
+
+
+def patches(mask: np.ndarray, core: np.ndarray, cell_m: float) -> np.ndarray:
+    """The patches of ``mask`` of at least ``PATCH_HA`` with at least ``CORE_HA`` of ``core`` in them."""
+    from scipy import ndimage
+
+    lab, n = ndimage.label(mask, structure=SQUARE)
+    if n == 0:
+        return np.zeros(mask.shape, bool)
+    ha = cell_m**2 / 1e4 * (1 + 1e-9)
+    size, inner = np.bincount(lab.ravel()), np.bincount(lab[core & mask], minlength=n + 1)
+    keep = (size * ha >= PATCH_HA) & (inner * ha >= CORE_HA)
+    keep[0] = False
+    return keep[lab]
+
+
+def map_water(hh_db: np.ndarray, level: float, cell_m: float) -> np.ndarray:
+    """Water on one despeckled image: dark cells (below ``level``) near a clearly dark core, in patches from 0.4 ha on."""
+    from scipy.ndimage import binary_dilation
+
+    dark, core = hh_db < level, hh_db < level - CORE_DB  # comparisons with NaN are False
+    near = binary_dilation(core, structure=SQUARE, iterations=max(1, round(CORE_REACH_M / cell_m)), mask=dark)
+    return patches(near, core, cell_m)
+
+
+def new_water(now: np.ndarray, normal: np.ndarray, core: np.ndarray, cell_m: float) -> np.ndarray:
+    """Water that is not normally there. Rims one cell wide along the normal water are left out: a river's edge moves by
+    a cell from image to image without a flood."""
+    from scipy.ndimage import binary_dilation, binary_opening
+
+    new = now & ~normal
+    rim = new & ~binary_opening(new, structure=np.ones((2, 2), bool)) & binary_dilation(normal, structure=SQUARE)
+    return patches(new & ~rim, core, cell_m)
 
 
 def reference_index(water: np.ndarray, valid: np.ndarray) -> int:
@@ -206,6 +271,7 @@ def open_water(cube_db: np.ndarray, water: np.ndarray, flood: np.ndarray, perman
     are shallow or patchy water. None when an image shows too little known water to compare with."""
     out = np.zeros_like(flood)
     for k, img in enumerate(cube_db):
+        img = img.astype("float32")  # maps may come in half precision
         known = img[permanent & water[k] & np.isfinite(img)]
         if known.size < 100:
             return None
@@ -216,6 +282,20 @@ def open_water(cube_db: np.ndarray, water: np.ndarray, flood: np.ndarray, perman
 RICE_GAP_DB = 12.0  # HH this far above HV: upright stems standing in water
 RICE_RISE_DB = 8.0  # ... and HH this far above its level while the field was under water
 RICE_WAIT, RICE_WITHIN = 36, 120  # days after planting between which the crop shows
+
+
+def _calm(a: np.ndarray) -> np.ndarray:
+    """A 3 x 3 mean that skips gaps: less speckle."""
+    from scipy.ndimage import uniform_filter
+
+    ok = np.isfinite(a)
+    n = uniform_filter(ok.astype("float32"), 3)
+    return np.where(n > 0.3, uniform_filter(np.where(ok, a, 0).astype("float32"), 3) / np.maximum(n, 1e-3), np.nan)
+
+
+def stems_in_water(hh_db: np.ndarray, hv_db: np.ndarray) -> np.ndarray:
+    """Per image, where HH is so far above HV that upright stems must stand in water: a grown rice crop."""
+    return np.stack([np.nan_to_num(_calm(a) - _calm(b), nan=-99) >= RICE_GAP_DB for a, b in zip(hh_db, hv_db)])
 
 
 def rice_planting(hh_db: np.ndarray, hv_db: np.ndarray, flood: np.ndarray, dates: list,
@@ -232,14 +312,8 @@ def rice_planting(hh_db: np.ndarray, hv_db: np.ndarray, flood: np.ndarray, dates
     """
     from scipy.ndimage import uniform_filter
 
-    def calm(a):  # a 3 x 3 mean that skips gaps: less speckle
-        ok = np.isfinite(a)
-        n = uniform_filter(ok.astype("float32"), 3)
-        return np.where(n > 0.3, uniform_filter(np.where(ok, a, 0).astype("float32"), 3) / np.maximum(n, 1e-3), np.nan)
-
     t = np.array([np.datetime64(d, "D").astype("int64") for d in dates])
-    hh = np.stack([calm(a) for a in hh_db])
-    stems = np.nan_to_num(hh - np.stack([calm(a) for a in hv_db]), nan=-99) >= RICE_GAP_DB
+    hh, stems = np.stack([_calm(a) for a in hh_db]), stems_in_water(hh_db, hv_db)
     rice, judged = np.zeros_like(flood), np.zeros(len(t), bool)
     for k in range(len(t)):
         after = np.flatnonzero((t > t[k]) & (t <= t[k] + RICE_WITHIN))
@@ -257,29 +331,63 @@ def rice_planting(hh_db: np.ndarray, hv_db: np.ndarray, flood: np.ndarray, dates
     return rice, judged
 
 
-def ordinary_error(water: np.ndarray, drier: np.ndarray, never_wet: np.ndarray) -> float:
-    """Share of never-wet land that looks like water by mistake on an ordinary image: the worst of the drier ones."""
-    return max((float(w[never_wet].mean()) for w in water[drier]), default=0.0) if never_wet.any() else 0.0
+PLANTS_DROP_HH, PLANTS_DROP_HV = 3.0, 2.0  # how far both channels fall below the dry images when plants stand in water
+PLANTS_BEFORE_DB = 2.0  # ... and HH below the brightest earlier image: bare fields before the growing season do not
+PLANTS_OVER_DB = 3.0  # at most this far above the water level: drier or taller plants are brighter
+PLANTS_REACH_M = 200.0  # from mapped water
 
 
-def floods(water: np.ndarray, ref: int, permanent: np.ndarray) -> np.ndarray:
-    """Flood water per image: water now, not water on the reference image, not permanent water (speckle cleaned)."""
-    normal = water[ref] | permanent
-    return clean(water & ~normal[None])
+def water_under_plants(hh_db: np.ndarray, hv_db: np.ndarray, levels: np.ndarray, water: np.ndarray, drier: np.ndarray,
+                       cell_m: float) -> np.ndarray:
+    """Possible water between low plants, shape (date, y, x): both channels fell, but not as far as over open water.
+    ``water`` is the share (0-1) of each cell that is mapped as water; only cells without any are looked at.
+
+    A weak sign. Against Sentinel-2 photographs of July to September 2026, 52-65 % of these cells were wet around Morigaon,
+    where the limits were chosen, and 27-57 % on the Kosi, against 14-28 % of other land within 200 m of water (wet: water,
+    or a moisture index at least as high as the greenness, the test for flooded rice of Xiao et al. 2005). The first image
+    has nothing earlier to compare with. Rice fields must be taken out afterwards (``rice_planting``).
+    """
+    from scipy.ndimage import binary_opening, distance_transform_edt
+
+    calm_hh, calm_hv = (np.stack([_calm(a) for a in cube]) for cube in (hh_db, hv_db))
+    dry_hh, dry_hv, stems = median_db(calm_hh[drier]), median_db(calm_hv[drier]), stems_in_water(hh_db, hv_db)
+    out, highest = np.zeros(water.shape, bool), calm_hh[0]
+    for k in range(1, len(out)):
+        wet = water[k] >= 0.5
+        if wet.any():
+            land = water[k] == 0
+            hh, hv = (_calm(np.where(land, a[k], np.nan)) for a in (hh_db, hv_db))  # water beside it must not darken it
+            with np.errstate(invalid="ignore"):
+                fell = land & ((dry_hh - hh >= PLANTS_DROP_HH) & (dry_hv - hv >= PLANTS_DROP_HV)
+                               & (highest - hh >= PLANTS_BEFORE_DB) & (hh < levels[k] + PLANTS_OVER_DB))
+            fell &= (distance_transform_edt(~wet) * cell_m <= PLANTS_REACH_M) & ~stems[:k].any(axis=0)
+            out[k] = fell & binary_opening(fell | ~land, structure=np.ones((2, 2), bool))  # no single cells
+        highest = np.fmax(highest, calm_hh[k])
+    return out
+
+
+def ordinary_error(water_share: np.ndarray, drier: np.ndarray, never_wet: np.ndarray) -> float:
+    """Share of never-wet land that looks like water by mistake on an ordinary image: the worst of the drier ones.
+    ``water_share`` is the share of each cell under water, 0-1."""
+    return max((float(w[never_wet].mean()) for w in water_share[drier]), default=0.0) if never_wet.any() else 0.0
+
+
+def days_per_image(dates: list) -> np.ndarray:
+    """How many days each image stands for: half the gap to each neighbouring image (an image stands for the time
+    around it)."""
+    t = np.array([np.datetime64(d, "D").astype("int64") for d in dates], dtype="float64")
+    w = np.zeros(t.size)
+    w[:-1] += np.diff(t) / 2
+    w[1:] += np.diff(t) / 2
+    return w
 
 
 def duration_days(flags: np.ndarray, dates: list) -> np.ndarray:
-    """Days each cell was seen flooded: for each flagged image, half the gap to each neighbouring image (an image
-    stands for the time around it). Cells never flagged get 0."""
-    t = np.array([np.datetime64(d, "D").astype("int64") for d in dates], dtype="float64")
-    if t.size == 1:
-        w = np.array([0.0])
-    else:
-        gaps = np.diff(t)
-        w = np.zeros(t.size)
-        w[:-1] += gaps / 2
-        w[1:] += gaps / 2
-    return np.tensordot(w, flags.astype("float32"), axes=1)
+    """Days each cell was seen flooded; cells never flagged get 0."""
+    out = np.zeros(flags.shape[1:], "float32")
+    for f, w in zip(flags, days_per_image(dates)):
+        out[f] += w
+    return out
 
 
 def median_db(cube_db: np.ndarray) -> np.ndarray:

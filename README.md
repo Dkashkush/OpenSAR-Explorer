@@ -406,25 +406,30 @@ confirm a new clearing on optical images or in the field before acting on it.
 
 1. **Search** ASF for NISAR L2 GCOV images on one track, joining consecutive frames of a pass when the area
    crosses a frame boundary, and keep up to 14 dates spread over the period.
-2. **Read** HH (and HV) over the area only and average to 40 m cells (radar speckle about 0.5 dB).
+2. **Read** HH (and HV) over the area only, averaged to 40 m cells to judge (radar speckle about 0.5 dB), and HH to 20 m
+   cells to map.
 3. **Learn the water level**: calm water is the darkest surface in HH. Known water = places the JRC Global
    Surface Water record (1984-2021) shows as almost always wet (the level is lowered for braided rivers whose
    channels move); dry land = places it never saw wet. The level is chosen on 70 % of the area (2 km blocks),
    checked on the other 30 %, kept low enough that at most 3 % of dry land falls under it, and learned from the
    drier half of the images (on a flood day, "never-wet" land may really be under water). Each image moves it by
    at most 1 dB, following its known water (wind roughens water).
-4. **Floods** = water not there on the driest image of the period and not permanent water. Isolated cells and
-   one-cell slivers at water edges (speckle) are removed. **Flooded vegetation** = HH at least 3 dB brighter than its
-   dry level, and at least 2 dB more than HV (double bounce, not crop growth), in forest, wetland or mangrove within
-   1 km of open water, reported as possible. Cropland is left out: rice paddies are flooded on purpose.
-   Flood water within 3 dB of the image's rivers and lakes counts as **open water**; the rest is shallow or patchy.
+4. **Map the water** on the 20 m cells, so that channels from about 60 m width on show. A light speckle filter (3 × 3 Lee)
+   keeps edges sharp. Dry sand and smooth crops can be just under the level too, so a dark cell counts only within 40 m of
+   a core at least 2.5 dB darker, in patches of at least 0.4 ha.
+5. **Floods** = water not there on the driest image of the period and not permanent water; one-cell rims along normal
+   water are left out. Flood water within 3 dB of the image's rivers and lakes counts as **open water**; the rest is shallow
+   or patchy. The largest flood is also measured with a level 0.5 dB lower and higher, because shallow water has no sharp
+   edge. **Possible water under plants** is shown apart and never counted as flood: between low plants (grass, reeds,
+   drowned crops) HH falls at least 3 dB and HV at least 2 dB within 200 m of mapped water; in forest, wetland or mangrove
+   within 1 km of water HH rises at least 3 dB, and at least 2 dB more than HV (double bounce, not leaf growth).
    **Rice planting** is counted apart: fields filled with water for planting (in India June to August) go as dark as in a
    flood, but 36 to 120 days later the young crop's stems, standing in water, raise HH by at least 8 dB, to at least 12 dB
    above HV. The newest images cannot be judged yet, and the results say so. A flood no larger than 1.5 times the dry land
    that looks like water by mistake on an ordinary image is reported as **no clear flood**.
-5. **Impacts**: flooded area per image, how long each place stayed under water, people (HRSL), cropland and built-up
-   land (ESA WorldCover); flood zones with dates, days, people and whether the place usually floods.
-6. **Outputs**: HTML report, GeoTIFFs (flood extent, days flooded, water on the worst day), CSV per image and per
+6. **Impacts**: flooded area per image, how long each place stayed under water, people living in or right beside it (HRSL),
+   cropland and built-up land (ESA WorldCover); flood zones with dates, days, people and whether the place usually floods.
+7. **Outputs**: HTML report, GeoTIFFs (flood extent, days flooded, water on the worst day), CSV per image and per
    zone, GeoJSON zones.
 
 ```bash

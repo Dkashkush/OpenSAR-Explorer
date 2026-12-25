@@ -28,6 +28,7 @@ import numpy as np
 
 FLOOD = dict(name="morigaon_assam", aoi=[92.10, 26.10, 92.50, 26.40], start="2026-06-01", end="2026-11-30",
              max_dates=18)
+ALL_AT_20M = dict(resolution_m=20.0, analysis_m=20.0)  # HH and HV both on small cells
 FLOOD_DATES = ["2026-06-20", "2026-07-02", "2026-07-14", "2026-07-26", "2026-08-19", "2026-08-31", "2026-09-12",
                "2026-09-24", "2026-10-06", "2026-10-18", "2026-10-30", "2026-11-11", "2026-11-23"]
 KOSI = dict(name="kosi_bihar", aoi=[86.50, 25.80, 86.90, 26.15])  # mostly the farmed plain east of the embankments
@@ -110,16 +111,17 @@ def flood_maps(out: Path, demo: bool, pack: str = "flood_maps", **kw) -> None:
     p.water()
     p.impacts()
     r = p.result
-    bits = {k: np.packbits(getattr(r, k)) for k in ("water", "flood", "rice", "permanent")}
+    bits = {k: np.packbits(getattr(r, a)) for k, a in (("water", "water"), ("flood", "flood"), ("rice", "rice"),
+                                                       ("plants", "flooded_veg"), ("permanent", "permanent"))}
     save(out, pack, **bits, shape=np.array(r.water.shape), hh=q_db(r.hh_db), hv=q_db(r.hv_db),
          occurrence=np.nan_to_num(r.ref["occurrence"], nan=255).astype("uint8"),
-         meta=json.dumps(dict(grid=grid_info(r.grid), dates=[str(d) for d in r.dates], ref_index=r.ref_index,
-                              levels=[float(v) for v in r.levels], by_date=r.by_date, stats=r.stats,
-                              judged=[bool(v) for v in r.rice_judged]), default=str))
+         meta=json.dumps(dict(grid=grid_info(r.map_grid), coarse=grid_info(r.grid), dates=[str(d) for d in r.dates],
+                              ref_index=r.ref_index, levels=[float(v) for v in r.levels], by_date=r.by_date, stats=r.stats,
+                              judged=[bool(v) for v in r.rice_judged]), default=str))  # coarse: cells of hh, hv, occurrence
 
 
 def flood_images(out: Path, demo: bool) -> None:
-    p = _flood_pipeline(demo, resolution_m=20.0)
+    p = _flood_pipeline(demo, **ALL_AT_20M)
     r = p.result
     meta = dict(grid=grid_info(r.grid), dates=[str(d) for d in r.dates])
     hh = multitemporal(r.hh_db)
@@ -134,7 +136,7 @@ def flood_images(out: Path, demo: bool) -> None:
 def fine(out: Path, demo: bool, area: str, **kw) -> None:
     """HH and HV of every pass at 20 m as measured (no speckle filter), and the reference maps on the same cells: the
     data behind the tests of the water detection (narrow channels, water with plants in it)."""
-    p = _flood_pipeline(demo, resolution_m=20.0, **kw)
+    p = _flood_pipeline(demo, **ALL_AT_20M, **kw)
     p.reference()
     r = p.result
     meta = json.dumps(dict(grid=grid_info(r.grid), dates=[str(d) for d in r.dates]))
@@ -170,9 +172,9 @@ def wayanad(out: Path, demo: bool) -> None:
     from sarcompare.disaster.pipeline import FloodConfig, FloodPipeline
 
     if demo:
-        p = _flood_pipeline(True, resolution_m=20.0)
+        p = _flood_pipeline(True, **ALL_AT_20M)
     else:
-        p = FloodPipeline(FloodConfig(**{**FLOOD, **WAYANAD, "resolution_m": 20.0}), on_event=show)
+        p = FloodPipeline(FloodConfig(**{**FLOOD, **WAYANAD, **ALL_AT_20M}), on_event=show)
         p.search()
         p.load()
     r = p.result
