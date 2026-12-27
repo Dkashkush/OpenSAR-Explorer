@@ -232,6 +232,75 @@ def tracks_morigaon(out: Path, demo: bool) -> None:
     tracks(out, demo, "morigaon")
 
 
+def sentinel1(out: Path, demo: bool, area: str, **kw) -> None:
+    """Every Sentinel-1 pass over an area, VV on 20 m and VH on 20 and 40 m cells, on the grid of NISAR's ``tracks``."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    from sarcompare.aoi import AOI
+    from sarcompare.biomass.gcov import GCOVStages, to_db
+    from sarcompare.biomass.reference import Grid
+    from sarcompare.readers import rtc
+    from sarcompare.search import coverage
+
+    cfg = {**FLOOD, **kw}
+    aoi = AOI.parse(cfg["aoi"])
+    found = rtc.search_rtc(aoi, cfg["start"], cfg["end"])
+    print(len(found), "scenes, for example", found[0].name, found[0].extra["co"], flush=True)
+    passes: dict = {}
+    for p in found:
+        passes.setdefault((p.track, p.flight_direction, p.date1), []).append(p)
+    lon = (cfg["aoi"][0] + cfg["aoi"][2]) / 2
+    grid = Grid.around(aoi, f"EPSG:326{int((lon + 180) // 6) + 1}", 40.0)
+    small = grid.finer(2)
+
+    def one(item):
+        (track, way, day), scenes = item
+        t0, layers = time.time(), {k: None for k in ("vv", "vh", "vh40")}
+        for p in scenes:
+            b = rtc.read_rtc(p, aoi, 40.0, 20.0)
+            v, x, y, crs, _ = rtc._window(p.extra["cross"], aoi.bounds_in, pad=40.0)
+            from sarcompare.biomass.gcov import block_average
+            from sarcompare.readers.base import make_da
+
+            vh, fx, fy = block_average(v, x, y, 20.0)
+            for key, da, g in (("vv", b.fine, small), ("vh", make_da(to_db(vh), fx, fy, crs, "vh"), small), ("vh40", b.hv, grid)):
+                a = GCOVStages._on_grid(da, g)
+                layers[key] = a if layers[key] is None else np.where(np.isnan(layers[key]), a, layers[key])
+        valid = float(np.isfinite(layers["vv"]).mean())
+        meta = dict(grid=grid_info(small), coarse=grid_info(grid), date=str(day), track=track, direction=way, frame="", valid=valid,
+                    name=" + ".join(p.name for p in scenes), start=str(scenes[0].extra["start"]))
+        save(out, f"s1_{area}_{track:03d}_{day}", hh=q_db(layers["vv"]), hv=q_db(to_db(layers["vh40"])), hv20=q_db(layers["vh"]),
+             meta=json.dumps(meta))
+        return f"track {track} {way} {day} {len(scenes)} scenes {crs} valid {valid:.0%} {time.time() - t0:.0f} s"
+
+    jobs = [(k, v) for k, v in sorted(passes.items(), key=lambda kv: kv[0][2]) if coverage(v) >= 0.5]
+    print(len(passes), "passes,", len(jobs), "see at least half of the area", flush=True)
+    t0 = time.time()
+    with ThreadPoolExecutor(4) as pool:
+        for line in pool.map(one, jobs):
+            print(line, flush=True)
+    print(f"all in {time.time() - t0:.0f} s")
+
+
+def s1_morigaon(out: Path, demo: bool) -> None:
+    import requests
+
+    about = requests.get("https://planetarycomputer.microsoft.com/api/stac/v1/collections/sentinel-1-rtc", timeout=60).json()
+    print("licence", about.get("license"), [x for x in about["links"] if x["rel"] in ("license", "describedby")])
+    print("providers", about.get("providers"))
+    print("description", about.get("description", "")[:3000], flush=True)
+    sentinel1(out, demo, "morigaon")
+
+
+def s1_kosi(out: Path, demo: bool) -> None:
+    sentinel1(out, demo, "river", **KOSI_RIVER)
+
+
+def s1_plain(out: Path, demo: bool) -> None:
+    sentinel1(out, demo, "plain", **KOSI)
+
+
 def kosi(out: Path, demo: bool) -> None:
     flood_maps(out, demo, "kosi_maps", **({} if demo else KOSI))
 
@@ -320,6 +389,7 @@ def forest(out: Path, demo: bool) -> None:
 TASKS = {"flood-maps": flood_maps, "flood-images": flood_images, "kosi": kosi, "kosi-river": kosi_river,
          "fine-kosi": fine_kosi, "fine-plain": fine_plain, "fine-morigaon": fine_morigaon,
          "tracks-morigaon": tracks_morigaon, "tracks-kosi": tracks_kosi, "tracks-plain": tracks_plain,
+         "s1-morigaon": s1_morigaon, "s1-kosi": s1_kosi, "s1-plain": s1_plain,
          "wayanad": wayanad, "quake": quake, "motion": motion, "forest": forest}
 
 
