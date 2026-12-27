@@ -20,6 +20,29 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
+def refusal(url: str, session) -> None:
+    """When the server refuses a file: the kind of error and the page it sends people to. Logs of this repository are public, so
+    nothing else of the answer is printed: it could name the account."""
+    import re
+
+    r = session.get(url, headers={"Range": "bytes=0-0"}, timeout=60, stream=True)
+    print("the first file:", [(x.status_code, x.url.split("?")[0].split("/")[2]) for x in [*r.history, r]])
+    if r.status_code in (200, 206):
+        return
+    body = r.raw.read(20000, decode_content=True).decode("utf-8", "replace")
+    print("   links in the answer:", sorted({u.split("&")[0] for u in re.findall(r"https?://[^\"'<> ]+", body) if "earthdata" in u})[:6])
+    print("   known words in it:", [w for w in ("EULA", "eula", "approve", "authorize", "Authorized", "expired", "Access Denied",
+                                               "Could not", "do not have", "permission") if w in body])
+    token = session.headers.get("Authorization", "").split(" ")[-1]
+    q = session.post(f"https://urs.earthdata.nasa.gov/oauth/tokens/user?client_id={getattr(session, 'edl_client_id', '')}",
+                     data={"token": token}, timeout=30)
+    try:
+        said = {k: v for k, v in q.json().items() if k in ("error", "error_description", "resolution_url", "status_code")}
+    except ValueError:
+        said = {}
+    print("   Earthdata about ASF's application:", q.status_code, said)
+
+
 def main() -> None:
     import asf_search as asf
     import numpy as np
@@ -73,6 +96,7 @@ def main() -> None:
     urls = [u for r in group for u in [r.properties["url"], *r.properties["additionalUrls"]] if u.lower().endswith(".tif")]
     urls = sorted(set(urls))
     print(len(urls), "tif files, for example", urls[:3])
+    refusal(urls[0], session)
 
     def fetch(u):
         t0 = time.time()
