@@ -43,6 +43,45 @@ def refusal(url: str, session) -> None:
     print("   Earthdata about ASF's application:", q.status_code, said)
 
 
+def planetary(bbox, start: str, end: str) -> None:
+    """The same satellite at Microsoft's Planetary Computer (Sentinel-1 RTC, 10 m): is it open to everybody, and up to date?"""
+    import requests
+
+    api = "https://planetarycomputer.microsoft.com/api"
+    for name in ("sentinel-1-rtc", "sentinel-1-grd"):
+        r = requests.post(f"{api}/stac/v1/search", timeout=60, json=dict(collections=[name], bbox=list(bbox), limit=250,
+                                                                         datetime=f"{start}T00:00:00Z/{end}T23:59:59Z"))
+        if r.status_code != 200:
+            print(f"{name}: search answered HTTP {r.status_code}")
+            continue
+        items = r.json()["features"]
+        rows = defaultdict(list)
+        for i in items:
+            q = i["properties"]
+            rows[(q.get("sat:relative_orbit"), q.get("sat:orbit_state"))].append(f"{q['datetime'][5:10]} {i['id'][:3]}")
+        print(f"{name}: {len(items)} images", {k: sorted(set(v)) for k, v in rows.items()})
+        t = requests.get(f"{api}/sas/v1/token/{name}", timeout=60)
+        print(f"   access without an account: HTTP {t.status_code}", t.text[:160] if t.status_code != 200 else "open")
+        if t.status_code != 200 or not items:
+            continue
+        import rasterio
+        from rasterio.warp import transform_bounds
+        from rasterio.windows import from_bounds
+
+        t0 = time.time()
+        href = items[0]["assets"]["vv"]["href"]
+        with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"), rasterio.open(f"/vsicurl/{href}?{t.json()['token']}") as src:
+            print("  ", {k: v for k, v in src.profile.items() if k != "transform"}, src.transform[:6] if src.crs else "no projection")
+            if src.crs:
+                win = from_bounds(*transform_bounds("EPSG:4326", src.crs, *bbox), src.transform)
+                v = src.read(1, window=win, boundless=True, fill_value=0)
+                import numpy as np
+
+                ok = np.isfinite(v) & (v > 0)
+                print(f"   window {v.shape} in {time.time() - t0:.0f} s, valid {ok.mean():.0%}, dB percentiles",
+                      np.percentile(10 * np.log10(v[ok]), [1, 10, 50, 90, 99]).round(1) if ok.any() else None)
+
+
 def main() -> None:
     import asf_search as asf
     import numpy as np
@@ -62,6 +101,8 @@ def main() -> None:
     ap.add_argument("--end")
     a = ap.parse_args()
     aoi, area = AOI.parse(list(a.bbox)), box(*a.bbox)
+    if a.start and a.end:
+        planetary(a.bbox, a.start, a.end)
     t = time.time()
     found = asf.search(dataset="OPERA-S1", processingLevel="RTC", intersectsWith=aoi.wkt, start=a.start, end=a.end,
                        maxResults=5000)
